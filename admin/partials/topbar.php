@@ -33,7 +33,7 @@ $rol_admin     = $escape_fn($rol_crudo);
 
     <div class="d-flex align-items-center gap-2 gap-md-3 flex-shrink-0">
         <!-- Acceso directo al portal público en escritorio -->
-        <<!-- a href="../index.php"
+        <!-- <a href="../index.php"
            target="_blank"
            rel="noopener noreferrer"
            class="btn btn-sm btn-light border text-secondary fw-semibold d-none d-md-inline-flex align-items-center shadow-sm"

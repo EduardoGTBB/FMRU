@@ -54,7 +54,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $contenido_post = recibir_post('contenido', true);
     $fecha_post     = recibir_post('fecha_publicacion');
     $tiempo_post    = recibir_post('tiempo_lectura');
-    $activo_post    = isset($_POST['activo']) ? 1 : 0;
+    // $activo_post    = isset($_POST['activo']) ? 1 : 0;
+    $activo_post = (isset($_POST['activo']) && (string)$_POST['activo'] !== '0') ? 1 : 0;
 
     $imagen_final = $imagen_url_actual;
     $imagenes_extra_actuales = json_decode($imagenes_adicionales_json, true) ?: [];
@@ -71,6 +72,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $tipo_mensaje = 'danger';
     } else {
         $nueva_portada = null;
+        $portada_anterior = $imagen_url_actual;
+        $galeria_anterior = $imagenes_extra_actuales;
+        $limpiar_galeria  = (isset($_POST['limpiar_galeria']) && $_POST['limpiar_galeria'] === '1');
         try {
             if (isset($_POST['limpiar_galeria']) && $_POST['limpiar_galeria'] === '1') {
                 $imagenes_extra_actuales = [];
@@ -94,6 +98,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             if ($id > 0) {
                 $db->updateNoticia($id, $tipo_post, $categoria_post, $titulo_post, $extracto_post, $contenido_post, $fecha_post, $tiempo_post, $imagen_final, $imagenes_adicionales_final, $activo_post);
+                if ($nueva_portada !== null && $portada_anterior !== '' && $portada_anterior !== $imagen_final) {
+                    eliminar_archivo_imagen_seguro($portada_anterior);
+                }
+                if ($limpiar_galeria && !empty($galeria_anterior)) {
+                    foreach ($galeria_anterior as $img_vieja) {
+                        if (is_string($img_vieja)) {
+                            eliminar_archivo_imagen_seguro($img_vieja);
+                        }
+                    }
+                }
                 $mensaje = 'Publicación actualizada correctamente.';
                 $imagen_url_actual = $imagen_final;
                 $imagenes_adicionales_json = $imagenes_adicionales_final;
@@ -231,8 +245,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                 </div>
                                 <div class="col-md-4 d-flex align-items-end">
                                     <div class="form-check form-switch mb-2">
-                                        <input class="form-check-input" type="checkbox" name="activo" id="activoSwitch" <?= $activo ? 'checked' : '' ?>>
-                                        <label class="form-check-label fw-bold" for="activoSwitch">Publicar</label>
+                                        <input class="form-check-input" type="checkbox" role="switch" name="activo" id="activoSwitch" value="1" <?= ((int)$activo === 1) ? 'checked' : '' ?>>
+                                        <label class="form-check-label fw-bold text-dark" for="activoSwitch">Publicar</label>
                                     </div>
                                 </div>
                             </div>
@@ -247,7 +261,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                     </div>
                                 <?php endif; ?>
                                 <input class="form-control" type="file" name="imagen" id="imagenFile" accept="image/jpeg, image/png, image/webp">
-                                <div class="form-text">Formatos: JPG, PNG, WEBP. Máximo 2 MB.</div>
+                                <?= texto_ayuda_imagen('1200×800 px', !$id && $tipo !== 'comunicado') ?>
+                                <!-- <div class="form-text">Formatos: JPG, PNG, WEBP. Máximo 2 MB.</div> -->
                             </div>
 
                             <div class="mb-4 bg-light p-4 rounded border">
@@ -271,7 +286,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                 <?php endif; ?>
 
                                 <input class="form-control" type="file" name="imagenes_adicionales[]" multiple accept="image/jpeg, image/png, image/webp">
-                                <div class="form-text">Máximo 2 MB por imagen.</div>
+                                <?= texto_ayuda_imagen('1200×800 px', false, true) ?>
+                                <!-- <div class="form-text">Máximo 2 MB por imagen.</div> -->
                             </div>
 
                             <div class="d-grid">

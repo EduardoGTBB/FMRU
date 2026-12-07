@@ -19,6 +19,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     try {
+        $settings_previos  = $db->getAllSettings();
+        $archivos_a_borrar = [];
+
         $db->beginTransaction();
 
         $db->updateSetting('desarrollo_hero_titulo', recibir_post('desarrollo_hero_titulo'));
@@ -39,12 +42,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         ];
 
         foreach ($mapa_imagenes as $input_file => $setting_key) {
-            if ($nueva_ruta = procesar_imagen_segura($input_file, 'assets/img/banner', $setting_key)) {
-                $db->updateSetting($setting_key, $nueva_ruta);
-            }
+            $archivos_a_borrar[] = reemplazar_imagen_setting($db, $settings_previos, $input_file, $setting_key, 'assets/img/banner', $setting_key);
         }
 
         $db->commit();
+
+        foreach (array_filter($archivos_a_borrar) as $ruta_antigua) {
+            eliminar_archivo_imagen_seguro($ruta_antigua);
+        }
+        
         $_SESSION['flash_mensaje'] = 'Contenidos e imágenes de Desarrollo actualizados correctamente.';
         $_SESSION['flash_tipo'] = 'success';
     } catch (RuntimeException $e) {
@@ -123,6 +129,7 @@ try {
                                         <div class="mb-2"><img src="../<?= e($settings['desarrollo_hero_img']) ?>" class="img-thumbnail" style="max-height: 120px;" alt="Banner Desarrollo"></div>
                                     <?php endif; ?>
                                     <input type="file" name="desarrollo_hero_img_file" class="form-control form-control-sm" accept="image/jpeg, image/png, image/webp">
+                                    <?= texto_ayuda_imagen('1920×1080 px') ?>
                                 </div>
                             </div>
 
@@ -143,6 +150,7 @@ try {
                                         <div class="mb-2"><img src="../<?= e($settings['festivales_img']) ?>" class="img-thumbnail" style="max-height: 120px;" alt="Festivales"></div>
                                     <?php endif; ?>
                                     <input type="file" name="festivales_img_file" class="form-control form-control-sm" accept="image/jpeg, image/png, image/webp">
+                                    <?= texto_ayuda_imagen('800×600 px') ?>
                                 </div>
                             </div>
 
@@ -157,6 +165,7 @@ try {
                                         <div class="mb-2"><img src="../<?= e($settings['rising_img']) ?>" class="img-thumbnail" style="max-height: 120px;" alt="Rising Play"></div>
                                     <?php endif; ?>
                                     <input type="file" name="rising_img_file" class="form-control form-control-sm" accept="image/jpeg, image/png, image/webp">
+                                    <?= texto_ayuda_imagen('800×600 px') ?>
                                 </div>
                             </div>
 
@@ -171,6 +180,7 @@ try {
                                         <div class="mb-2"><img src="../<?= e($settings['gir_img']) ?>" class="img-thumbnail" style="max-height: 120px;" alt="Get Into Rugby"></div>
                                     <?php endif; ?>
                                     <input type="file" name="gir_img_file" class="form-control form-control-sm" accept="image/jpeg, image/png, image/webp">
+                                    <?= texto_ayuda_imagen('800×600 px') ?>
                                 </div>
                             </div>
 
@@ -185,6 +195,7 @@ try {
                                         <div class="mb-2"><img src="../<?= e($settings['grassroots_img']) ?>" class="img-thumbnail" style="max-height: 120px;" alt="Grassroots"></div>
                                     <?php endif; ?>
                                     <input type="file" name="grassroots_img_file" class="form-control form-control-sm" accept="image/jpeg, image/png, image/webp">
+                                    <?= texto_ayuda_imagen('800×600 px') ?>
                                 </div>
                             </div>
 

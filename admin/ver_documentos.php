@@ -39,18 +39,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $_SESSION['flash_tipo'] = 'success';
             }
         }
-        // ACCIÓN 2: Actualizar Banner Hero de Documentos
+       // ACCIÓN 2: Actualizar Banner Hero de Documentos
         elseif (isset($_POST['guardar_portada_docs'])) {
+            $settings_previos = $db->getAllSettings();
+
             $db->beginTransaction();
             $db->updateSetting('docs_hero_badge', recibir_post('docs_hero_badge'));
             $db->updateSetting('docs_hero_titulo', recibir_post('docs_hero_titulo'));
             $db->updateSetting('docs_hero_sub', recibir_post('docs_hero_sub'));
 
-            if ($nueva_img = procesar_imagen_segura('docs_hero_img_file', 'assets/img/banner', 'docs')) {
-                $db->updateSetting('docs_hero_img', $nueva_img);
-            }
+            $img_anterior = reemplazar_imagen_setting($db, $settings_previos, 'docs_hero_img_file', 'docs_hero_img', 'assets/img/banner', 'docs');
 
             $db->commit();
+
+            if ($img_anterior !== null) {
+                eliminar_archivo_imagen_seguro($img_anterior);
+            }
+
             $_SESSION['flash_mensaje'] = 'Portada de Documentos actualizada correctamente.';
             $_SESSION['flash_tipo'] = 'success';
         }
@@ -228,7 +233,8 @@ try {
                                             <div class="mb-2"><img src="../<?= e($settings['docs_hero_img']) ?>" class="img-thumbnail" style="max-height: 100px;" alt="Portada Docs"></div>
                                         <?php endif; ?>
                                         <input type="file" name="docs_hero_img_file" class="form-control form-control-sm" accept="image/jpeg, image/png, image/webp">
-                                        <div class="form-text small">JPG, PNG o WEBP (Máx. 2MB).</div>
+                                        <?= texto_ayuda_imagen('1920×1080 px') ?>
+                                        <!-- <div class="form-text small">JPG, PNG o WEBP (Máx. 2MB).</div> -->
                                     </div>
                                 </div>
 

@@ -754,3 +754,211 @@ b, strong {
     font-size: 0.85rem;
     text-align: center;
 }
+/* =========================================
+   TABLA HISTÓRICO DE CAMPEONES (XVS)
+   ========================================= */
+.historical-table-container {
+    background-color: #ffffff;
+    border-radius: 12px;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.04);
+    overflow: hidden;
+}
+.table-historic th {
+    font-weight: 800;
+    color: #000000;
+    padding: 18px 16px;
+    border-bottom: 1px solid #f1f3f5;
+    white-space: nowrap;
+}
+.table-historic td {
+    padding: 16px;
+    vertical-align: middle;
+    border-bottom: 1px solid #f8f9fa;
+}
+.table-historic tbody tr:last-child td {
+    border-bottom: none;
+}
+.table-historic tbody tr:hover td {
+    background-color: #fcfcfd;
+}
+
+/* =========================================
+   ÚLTIMAS PARTICIPACIONES (SERPIENTES)
+   ========================================= */
+.badge-part-fecha {
+    background-color: rgba(17, 100, 54, 0.1);
+    color: var(--verde-principal);
+    font-weight: 800;
+    padding: 6px 14px;
+    border-radius: 50px;
+    font-size: 0.85rem;
+    display: inline-block;
+}
+.badge-logro {
+    font-weight: 700;
+    padding: 7px 14px;
+    border-radius: 8px;
+    font-size: 0.85rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+.badge-logro-oro {
+    background-color: #fff8e1;
+    color: #9c6500;
+    border: 1px solid #ffe082;
+}
+.badge-logro-plata {
+    background-color: #f1f3f5;
+    color: #495057;
+    border: 1px solid #ced4da;
+}
+.badge-logro-bronce {
+    background-color: #fbe9e7;
+    color: #8d4024;
+    border: 1px solid #ffab91;
+}
+.badge-logro-victoria {
+    background-color: #ebfbee;
+    color: var(--verde-principal);
+    border: 1px solid #b2f2bb;
+}
+.badge-logro-general {
+    background-color: #f8f9fa;
+    color: #343a40;
+    border: 1px solid #dee2e6;
+}
+
+/* =========================================
+   TARJETAS INTERACTIVAS CON ENLACE EXTERNO
+   ========================================= */
+.variant-card,
+.escolar-card {
+    display: flex;
+    flex-direction: column;
+    position: relative;
+}
+
+.escolar-card {
+    background: #ffffff;
+    border-radius: 16px;
+    padding: 2.5rem 1.75rem;
+    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.05);
+    height: 100%;
+    transition: transform 0.3s ease, box-shadow 0.3s ease;
+    text-align: center;
+}
+
+.escolar-card:hover {
+    transform: translateY(-8px);
+    box-shadow: 0 12px 25px rgba(0, 0, 0, 0.1);
+}
+
+.card-has-link {
+    cursor: pointer;
+}
+
+/* Mantiene clicables posibles enlaces dentro del texto de TinyMCE sobre .stretched-link */
+.card-rich-text a {
+    position: relative;
+    z-index: 2;
+}
+
+.card-cta-footer {
+    margin-top: auto;
+    padding-top: 1.35rem;
+}
+
+.card-cta-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    padding: 0.45rem 1.2rem;
+    border-radius: 50px;
+    font-size: 0.82rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: var(--rojo-institucional);
+    background-color: rgba(191, 35, 51, 0.08);
+    border: 1px solid rgba(191, 35, 51, 0.22);
+    text-decoration: none;
+    transition: all 0.25s ease;
+}
+
+.card-cta-link i {
+    transition: transform 0.25s ease;
+}
+
+/* Al pasar el cursor por cualquier área de la card, el botón inferior responde visualmente */
+.card-has-link:hover .card-cta-link,
+.card-cta-link:focus-visible {
+    background-color: var(--rojo-institucional);
+    border-color: var(--rojo-institucional);
+    color: #ffffff;
+    box-shadow: 0 4px 12px rgba(191, 35, 51, 0.25);
+}
+
+.card-has-link:hover .card-cta-link i,
+.card-cta-link:focus-visible i {
+    transform: translate(2px, -2px);
+}
+/* Ajuste responsivo móvil para Línea del Tiempo en Historia */
+@media (max-width: 575.98px) {
+    .timeline {
+        padding-left: 32px;
+    }
+    .timeline::after {
+        left: 13px;
+    }
+    .timeline-item::after {
+        left: -27px;
+        width: 16px;
+        height: 16px;
+    }
+    .timeline-content {
+        padding: 16px 18px;
+    }
+}
+
+/* =========================================
+   MÓDULOS DINÁMICOS EN LANDING PAGES
+   ========================================= */
+.landing-modulo-rich p:last-child {
+    margin-bottom: 0;
+}
+
+.landing-list-item {
+    background-color: #f8f9fa;
+    border: 1px solid #eef1f4;
+    transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.landing-list-item:hover {
+    background-color: #ffffff;
+    border-color: var(--verde-claro);
+}
+
+.landing-step-badge {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background-color: var(--verde-principal);
+    color: #ffffff;
+    font-weight: 800;
+    font-size: 0.9rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.landing-accordion .accordion-button:not(.collapsed) {
+    background-color: rgba(17, 100, 54, 0.06);
+    color: var(--verde-principal) !important;
+    box-shadow: none;
+}
+
+.landing-accordion .accordion-button:focus {
+    box-shadow: 0 0 0 0.2rem rgba(17, 100, 54, 0.18);
+}

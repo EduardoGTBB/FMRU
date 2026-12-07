@@ -58,7 +58,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $icono_post     = array_key_exists($icono_raw, $iconos_permitidos) ? $icono_raw : 'bi-file-earmark-pdf-fill';
     $enlace_post    = trim((string)($_POST['enlace'] ?? ''));
     $orden_post     = max(1, (int)($_POST['orden'] ?? 1));
-    $activo_post    = isset($_POST['activo']) ? 1 : 0;
+    // $activo_post    = isset($_POST['activo']) ? 1 : 0;
+    $activo_post = (isset($_POST['activo']) && (string)$_POST['activo'] !== '0') ? 1 : 0;
 
     $es_url_valida = filter_var($enlace_post, FILTER_VALIDATE_URL) !== false;
     $esquema_url   = strtolower((string)parse_url($enlace_post, PHP_URL_SCHEME));
@@ -218,9 +219,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                 </div>
                             </div>
 
-                            <div class="form-check form-switch mb-4">
-                                <input class="form-check-input" type="checkbox" name="activo" id="activoSwitch" <?= $activo ? 'checked' : '' ?>>
+                            <!-- <div class="form-check form-switch mb-4">
+                                <input class="form-check-input" type="checkbox" name="activo" id="activoSwitch" <= $activo ? 'checked' : '' ?>>
                                 <label class="form-check-label fw-bold text-dark" for="activoSwitch">Visible en el portal público (Activo)</label>
+                            </div> -->
+                            <div class="form-check form-switch mb-4">
+                                <input class="form-check-input" type="checkbox" role="switch" name="activo" id="activoSwitch" value="1" <?= ((int)$activo === 1) ? 'checked' : '' ?>>
+                                <label class="form-check-label fw-bold text-dark" for="activoSwitch">Publicar</label>
                             </div>
 
                             <div class="d-grid gap-2 mt-4">

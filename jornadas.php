@@ -143,7 +143,7 @@ include 'includes/navbar.php';
     <!-- 1. PESTAÑAS DE CATEGORÍAS -->
     <ul class="nav nav-fill category-tabs mb-4">
         <li class="nav-item"><a class="nav-link active" href="#">Mayor Varonil</a></li>
-        <li class="nav-item"><a class="nav-link" href="#">Femenil</a></li>
+        <li class="nav-item"><a class="nav-link" href="#">Mayor femenil</a></li>
         <li class="nav-item"><a class="nav-link" href="#">Universitario</a></li>
         <li class="nav-item"><a class="nav-link" href="#">Juvenil</a></li>
         <li class="nav-item"><a class="nav-link" href="#" style="background-color: #aed581; color: #333;">Infantil</a></li>

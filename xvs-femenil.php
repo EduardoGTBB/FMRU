@@ -17,12 +17,7 @@ $settings = $db->getAllSettings();
 $equipos_xvs = json_decode($settings['xvsf_clubes'] ?? '[]', true) ?: [];
 
 // 2. Histórico de Campeonatos (Salón de la Fama - En código por el momento)
-$historico_campeonas = [
-    ["temporada" => "2024 - 2025", "campeon" => "Pumas UNAM", "subcampeon" => "Black Thunder RC", "mvp" => "Isabela González"],
-    ["temporada" => "2023 - 2024", "campeon" => "Lobos Occidente", "subcampeon" => "Legión Cuervos", "mvp" => "Tamara Raya Cano"],
-    ["temporada" => "2022 - 2023", "campeon" => "Pumas UNAM", "subcampeon" => "Abejas Guanajuato", "mvp" => "Verónica Estrada"],
-    ["temporada" => "2021 - 2022", "campeon" => "Black Thunder RC", "subcampeon" => "Tiburones Cancún", "mvp" => "Karina Landeros"]
-];
+$historico_campeonas = json_decode($settings['xvsf_historico'] ?? ($settings['sptf_historico'] ?? '[]'), true) ?: [];
 
 $page_title = "Liga XVs Femenil"; 
 include 'includes/head.php';
@@ -81,7 +76,51 @@ include 'includes/navbar.php';
             </div>
         </section>
 
-        <!-- SALÓN DE LA FAMA (Timeline/Leaderboard - En código) -->
+        <!-- SECCIÓN: HISTÓRICO DE CAMPEONAS (DINÁMICO) -->
+        <?php if (!empty($historico_campeonas)): ?>
+        <section class="mb-5">
+            <div class="row mb-4">
+                <div class="col-12">
+                    <h2 class="page-title">Histórico de Campeonas</h2>
+                    <p class="text-muted">Registro de los clubes que han conquistado el título nacional a lo largo de los años.</p>
+                </div>
+            </div>
+
+            <div class="row">
+                <div class="col-12">
+                    <div class="historical-table-container">
+                        <div class="table-responsive">
+                            <table class="table table-borderless table-historic mb-0 align-middle">
+                                <thead>
+                                    <tr>
+                                        <th scope="col" style="width: 60px;" class="text-center"><i class="bi bi-trophy-fill text-warning fs-5" aria-hidden="true"></i></th>
+                                        <th scope="col">Temporada</th>
+                                        <th scope="col">Campeón (1er Lugar)</th>
+                                        <th scope="col">Subcampeón (2do Lugar)</th>
+                                        <th scope="col">Jugadora Destacada (MVP)</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <?php foreach ($historico_campeonas as $index => $historia): ?>
+                                    <tr>
+                                        <td class="text-center fw-bold text-muted"><?= $index + 1 ?></td>
+                                        <td class="fw-semibold text-dark text-nowrap"><?= e($historia['temporada'] ?? '') ?></td>
+                                        <td class="text-nowrap">
+                                            <span class="champ-name"><i class="bi bi-star-fill text-warning me-1 small" aria-hidden="true"></i><?= e($historia['campeon'] ?? '') ?></span>
+                                        </td>
+                                        <td class="text-nowrap"><?= e($historia['subcampeon'] ?? '-') ?></td>
+                                        <td class="fst-italic text-secondary text-nowrap"><?= e($historia['mvp'] ?? '-') ?></td>
+                                    </tr>
+                                    <?php endforeach; ?>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+        <?php endif; ?>
+        <!-- SALÓN DE LA FAMA (Timeline/Leaderboard - En código) 
         <section class="mb-5">
             <div class="text-center mb-5">
                 <h3 class="fw-bold text-uppercase" style="color: var(--rojo-institucional); letter-spacing: 1px;">Salón de la Fama</h3>
@@ -90,32 +129,32 @@ include 'includes/navbar.php';
 
             <div class="row justify-content-center">
                 <div class="col-lg-9">
-                    <?php foreach($historico_campeonas as $index => $historia): ?>
+                    <php foreach($historico_campeonas as $index => $historia): ?>
                     <div class="honor-row">
                         <div class="d-flex align-items-center gap-4 w-100">
-                            <!-- Trofeo / Año -->
+                            !-- Trofeo / Año --
                             <div class="text-center border-end pe-4" style="min-width: 120px;">
-                                <i class="bi bi-trophy-fill fs-4 <?= $index === 0 ? 'text-warning' : 'text-secondary opacity-50' ?>"></i>
-                                <div class="fw-bold text-dark mt-1"><?= e($historia['temporada']) ?></div>
+                                <i class="bi bi-trophy-fill fs-4 <= $index === 0 ? 'text-warning' : 'text-secondary opacity-50' ?>"></i>
+                                <div class="fw-bold text-dark mt-1"><= e($historia['temporada']) ?></div>
                             </div>
                             
-                            <!-- Campeón y Subcampeón -->
+                            !-- Campeón y Subcampeón --
                             <div class="flex-grow-1">
-                                <h4 class="fw-bold mb-1" style="color: var(--verde-principal);"><?= e($historia['campeon']) ?> <i class="bi bi-patch-check-fill ms-1 text-primary fs-6"></i></h4>
-                                <div class="text-muted small">Subcampeón: <strong><?= e($historia['subcampeon']) ?></strong></div>
+                                <h4 class="fw-bold mb-1" style="color: var(--verde-principal);"><= e($historia['campeon']) ?> <i class="bi bi-patch-check-fill ms-1 text-primary fs-6"></i></h4>
+                                <div class="text-muted small">Subcampeón: <strong><= e($historia['subcampeon']) ?></strong></div>
                             </div>
                             
-                            <!-- MVP -->
+                            !-- MVP --
                             <div class="text-end d-none d-md-block">
                                 <div class="text-uppercase small fw-bold text-muted" style="letter-spacing: 1px;">MVP Final</div>
-                                <div class="fw-semibold text-dark"><i class="bi bi-star-fill text-warning me-1"></i> <?= e($historia['mvp']) ?></div>
+                                <div class="fw-semibold text-dark"><i class="bi bi-star-fill text-warning me-1"></i> <= e($historia['mvp']) ?></div>
                             </div>
                         </div>
                     </div>
-                    <?php endforeach; ?>
+                    <php endforeach; ?>
                 </div>
             </div>
-        </section>
+        </section>-->
 
     </main>
 

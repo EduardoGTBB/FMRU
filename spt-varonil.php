@@ -4,10 +4,14 @@
  * Arquitectura Segura - OWASP Compliance
  * BASADO EN MANUAL DE IDENTIDAD FMRU 2026
  */
-ini_set('session.cookie_httponly', 1);
-ini_set('session.cookie_secure', 1); 
-ini_set('session.use_only_cookies', 1);
-session_start();
+if (session_status() === PHP_SESSION_NONE) {
+    ini_set('session.cookie_httponly', '1');
+    ini_set('session.use_only_cookies', '1');
+    if (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') {
+        ini_set('session.cookie_secure', '1');
+    }
+    session_start();
+}
 
 require_once __DIR__ . '/admin/config/db.php';
 global $db;
@@ -20,13 +24,32 @@ $equipos_xvs = json_decode($settings['sptv_equipos'] ?? '[]', true) ?: [];
 // 2. Staff Técnico (Dinámico desde BD)
 $staff = json_decode($settings['sptv_staff'] ?? '[]', true) ?: [];
 
-// 3. Histórico de Seleccionados Nacionales (Dinámico desde BD)
-$historico = json_decode($settings['sptv_historico'] ?? '[]', true) ?: [];
+// 3. Últimas Participaciones (Dinámico desde BD)
+$participaciones = json_decode($settings['sptv_participaciones'] ?? '[]', true) ?: [];
 
-$page_title = "Serpientes Varonil"; 
+if (!function_exists('renderizarBadgeParticipacion')) {
+    function renderizarBadgeParticipacion(string $texto): string {
+        $limpio = e($texto);
+        if (preg_match('/campe[oó]n|oro|\b1(er|°|o)\b/iu', $texto)) {
+            return '<span class="badge-logro badge-logro-oro"><i class="bi bi-trophy-fill text-warning" aria-hidden="true"></i>' . $limpio . '</span>';
+        }
+        if (preg_match('/subcampe[oó]n|plata|\b2(do|°|o)\b/iu', $texto)) {
+            return '<span class="badge-logro badge-logro-plata"><i class="bi bi-award-fill text-secondary" aria-hidden="true"></i>' . $limpio . '</span>';
+        }
+        if (preg_match('/bronce|\b3(er|°|o)\b/iu', $texto)) {
+            return '<span class="badge-logro badge-logro-bronce"><i class="bi bi-award-fill" aria-hidden="true"></i>' . $limpio . '</span>';
+        }
+        if (preg_match('/victoria|triunfo|gan[oó]/iu', $texto)) {
+            return '<span class="badge-logro badge-logro-victoria"><i class="bi bi-check-circle-fill" aria-hidden="true"></i>' . $limpio . '</span>';
+        }
+        return '<span class="badge-logro badge-logro-general"><i class="bi bi-shield-check text-muted" aria-hidden="true"></i>' . $limpio . '</span>';
+    }
+}
+
+$page_title = "Serpientes Varonil";
 
 include 'includes/head.php';
-include 'includes/navbar.php'; 
+include 'includes/navbar.php';
 ?>
 
     <!-- BANNER HERO DINÁMICO -->
@@ -58,7 +81,7 @@ include 'includes/navbar.php';
         <section class="row mb-5 text-center">
             <div class="col-lg-8 mx-auto">
                 <div class="fs-5 text-muted" style="line-height: 1.8;">
-                    <?= $settings['sptv_intro'] ?? '<p>Conoce a los seleccionados que portan la camiseta tricolor representando a México en competencias internacionales.</p>' ?>
+                    <?= $settings['sptv_intro'] ?? '<p>Conoce el recorrido internacional de nuestra Selección Nacional Varonil representando a México.</p>' ?>
                 </div>
             </div>
         </section>
@@ -68,12 +91,12 @@ include 'includes/navbar.php';
         <section class="mb-5 pb-4 border-bottom">
             <div class="row mb-4">
                 <div class="col-12">
-                    <h2 class="page-title">Equipos Participantes (Temporada Actual)</h2>
+                    <h2 class="page-title">Nuestras Serpientes</h2>
                 </div>
             </div>
-            
+
             <div class="row g-4">
-                <?php foreach($equipos_xvs as $equipo): ?>
+                <?php foreach ($equipos_xvs as $equipo): ?>
                 <div class="col-xl-3 col-lg-4 col-md-6 col-sm-6">
                     <div class="team-card">
                         <div class="team-logo-placeholder">
@@ -96,9 +119,9 @@ include 'includes/navbar.php';
                     <h2 class="section-title border-0 pb-0 mb-2">Staff Técnico</h2>
                 </div>
             </div>
-            
+
             <div class="row g-3">
-                <?php foreach($staff as $miembro): ?>
+                <?php foreach ($staff as $miembro): ?>
                 <div class="col-lg-4 col-md-6">
                     <div class="staff-card shadow-sm bg-white">
                         <div class="staff-icon">
@@ -115,38 +138,41 @@ include 'includes/navbar.php';
         </section>
         <?php endif; ?>
 
-        <!-- SECCIÓN: HISTÓRICO SELECCIONADOS NACIONALES (DINÁMICO) -->
+        <!-- SECCIÓN: ÚLTIMAS PARTICIPACIONES (DINÁMICO) -->
+        <?php if (!empty($participaciones)): ?>
         <section class="mb-5">
             <div class="row mb-4">
                 <div class="col-12">
-                    <h2 class="page-title">Histórico Seleccionados Nacionales</h2>
-                    <p class="text-muted">Jugadores que han dejado su marca en la historia de Las Serpientes.</p>
+                    <h2 class="page-title">Últimas Participaciones</h2>
+                    <p class="text-muted">Compromisos oficiales, torneos internacionales y resultados recientes de Las Serpientes Varonil.</p>
                 </div>
             </div>
 
             <div class="row">
                 <div class="col-12">
-                    <!-- Contenedor exterior: mantiene bordes redondeados y sombra -->
-                    <div class="bg-white rounded-3 shadow-sm border overflow-hidden">
-                        <!-- Contenedor interior: habilita el scroll horizontal en móviles -->
+                    <div class="historical-table-container border">
                         <div class="table-responsive">
                             <table class="table table-hover table-borderless table-historic mb-0 align-middle">
                                 <thead style="background-color: var(--gris-fondo);">
                                     <tr>
-                                        <th scope="col" class="text-center py-3 text-uppercase small fw-bold text-nowrap" style="color: var(--verde-principal); min-width: 120px;">No. Serpiente</th>
-                                        <th scope="col" class="py-3 text-uppercase small fw-bold text-nowrap" style="color: var(--verde-principal); min-width: 180px;">Nombre</th>
-                                        <th scope="col" class="py-3 text-uppercase small fw-bold text-nowrap" style="color: var(--verde-principal); min-width: 140px;">Equipo</th>
-                                        <th scope="col" class="text-center py-3 text-uppercase small fw-bold text-nowrap" style="color: var(--verde-principal); min-width: 130px;">No. Torneos</th>
+                                        <th scope="col" class="text-center text-uppercase small" style="color: var(--verde-principal); min-width: 130px;">Año / Fecha</th>
+                                        <th scope="col" class="text-uppercase small" style="color: var(--verde-principal); min-width: 240px;">Torneo / Competencia</th>
+                                        <th scope="col" class="text-uppercase small" style="color: var(--verde-principal); min-width: 180px;">Sede / País</th>
+                                        <th scope="col" class="text-end pe-4 text-uppercase small" style="color: var(--verde-principal); min-width: 190px;">Resultado / Posición</th>
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    <?php foreach($historico as $jugador): ?>
-                                    <tr class="border-bottom">
-                                        <td class="text-center fw-bold text-muted py-3"><?= e($jugador['no_serpiente'] ?? '') ?></td>
-                                        <td class="fw-bold text-dark py-3 text-nowrap"><?= e($jugador['nombre'] ?? '') ?></td>
-                                        <td class="py-3 text-muted fw-semibold text-nowrap"><?= e($jugador['equipo'] ?? '-') ?></td>
-                                        <td class="text-center fw-bold text-secondary py-3">
-                                            <span class="badge bg-light text-dark border px-3 py-2 fs-6 shadow-sm"><?= e($jugador['torneos'] ?? '0') ?></span>
+                                    <?php foreach ($participaciones as $item): ?>
+                                    <tr>
+                                        <td class="text-center text-nowrap">
+                                            <span class="badge-part-fecha"><?= e($item['fecha'] ?? '-') ?></span>
+                                        </td>
+                                        <td class="fw-bold text-dark text-nowrap"><?= e($item['torneo'] ?? '-') ?></td>
+                                        <td class="text-muted fw-semibold text-nowrap">
+                                            <i class="bi bi-geo-alt-fill text-danger me-1" aria-hidden="true"></i><?= e($item['sede'] ?? '-') ?>
+                                        </td>
+                                        <td class="text-end pe-4 text-nowrap">
+                                            <?= renderizarBadgeParticipacion((string)($item['resultado'] ?? '-')) ?>
                                         </td>
                                     </tr>
                                     <?php endforeach; ?>
@@ -154,42 +180,13 @@ include 'includes/navbar.php';
                             </table>
                         </div>
                     </div>
-                    <!-- Indicador sutil visible solo en pantallas pequeñas -->
                     <div class="text-end mt-2 d-md-none">
                         <small class="text-muted"><i class="bi bi-arrows-expand-vertical me-1" style="transform: rotate(90deg); display: inline-block;"></i> Desliza la tabla para ver más</small>
                     </div>
                 </div>
             </div>
-
-            <!-- <div class="row">
-                <div class="col-12">
-                    <div class="bg-white rounded-3 shadow-sm border overflow-hidden table-responsive">
-                        <table class="table table-hover table-borderless table-historic mb-0 align-middle">
-                            <thead style="background-color: var(--gris-fondo);">
-                                <tr>
-                                    <th scope="col" class="text-center py-3 text-uppercase small fw-bold" style="color: var(--verde-principal); width: 140px;">No. Serpiente</th>
-                                    <th scope="col" class="py-3 text-uppercase small fw-bold" style="color: var(--verde-principal);">Nombre</th>
-                                    <th scope="col" class="py-3 text-uppercase small fw-bold" style="color: var(--verde-principal);">Equipo</th>
-                                    <th scope="col" class="text-center py-3 text-uppercase small fw-bold" style="color: var(--verde-principal); width: 150px;">No. Torneos</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <php foreach($historico as $jugador): ?>
-                                <tr class="border-bottom">
-                                    <td class="text-center fw-bold text-muted py-3"><= e($jugador['no_serpiente']  '') ?></td>
-                                    <td class="fw-bold text-dark py-3"><= e($jugador['nombre'] ?? '') ?></td>
-                                    <td class="py-3 text-muted fw-semibold"><= e($jugador['equipo'] ?? '-') ?></td>
-                                    <td class="text-center fw-bold text-secondary py-3">
-                                        <span class="badge bg-light text-dark border px-3 py-2 fs-6 shadow-sm"><= e($jugador['torneos'] ?? '0') ?></span>
-                                    </td>
-                                </tr>
-                                <php endforeach; ?>
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-            </div> -->
         </section>
+        <?php endif; ?>
 
     </main>
 

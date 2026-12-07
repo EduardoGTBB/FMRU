@@ -4,10 +4,14 @@
  * Arquitectura Segura - OWASP Compliance
  * BASADO EN MANUAL DE IDENTIDAD FMRU 2026
  */
-ini_set('session.cookie_httponly', 1);
-ini_set('session.cookie_secure', 1); 
-ini_set('session.use_only_cookies', 1);
-session_start();
+if (session_status() === PHP_SESSION_NONE) {
+    ini_set('session.cookie_httponly', '1');
+    ini_set('session.use_only_cookies', '1');
+    if (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') {
+        ini_set('session.cookie_secure', '1');
+    }
+    session_start();
+}
 
 require_once __DIR__ . '/admin/config/db.php';
 global $db;
@@ -20,13 +24,32 @@ $equipos_xvs = json_decode($settings['sptf_equipos'] ?? '[]', true) ?: [];
 // 2. Staff Técnico (Dinámico desde BD)
 $staff = json_decode($settings['sptf_staff'] ?? '[]', true) ?: [];
 
-// 3. Histórico de Campeonas (Dinámico desde BD)
-$historico_campeonas = json_decode($settings['sptf_historico'] ?? '[]', true) ?: [];
+// 3. Últimas Participaciones (Dinámico desde BD)
+$participaciones = json_decode($settings['sptf_participaciones'] ?? '[]', true) ?: [];
 
-$page_title = "Serpientes Femenil"; 
+if (!function_exists('renderizarBadgeParticipacion')) {
+    function renderizarBadgeParticipacion(string $texto): string {
+        $limpio = e($texto);
+        if (preg_match('/campe[oó]n|oro|\b1(er|°|o)\b/iu', $texto)) {
+            return '<span class="badge-logro badge-logro-oro"><i class="bi bi-trophy-fill text-warning" aria-hidden="true"></i>' . $limpio . '</span>';
+        }
+        if (preg_match('/subcampe[oó]n|plata|\b2(do|°|o)\b/iu', $texto)) {
+            return '<span class="badge-logro badge-logro-plata"><i class="bi bi-award-fill text-secondary" aria-hidden="true"></i>' . $limpio . '</span>';
+        }
+        if (preg_match('/bronce|\b3(er|°|o)\b/iu', $texto)) {
+            return '<span class="badge-logro badge-logro-bronce"><i class="bi bi-award-fill" aria-hidden="true"></i>' . $limpio . '</span>';
+        }
+        if (preg_match('/victoria|triunfo|gan[oó]/iu', $texto)) {
+            return '<span class="badge-logro badge-logro-victoria"><i class="bi bi-check-circle-fill" aria-hidden="true"></i>' . $limpio . '</span>';
+        }
+        return '<span class="badge-logro badge-logro-general"><i class="bi bi-shield-check text-muted" aria-hidden="true"></i>' . $limpio . '</span>';
+    }
+}
+
+$page_title = "Serpientes Femenil";
 
 include 'includes/head.php';
-include 'includes/navbar.php'; 
+include 'includes/navbar.php';
 ?>
 
     <!-- BANNER HERO DINÁMICO -->
@@ -53,26 +76,27 @@ include 'includes/navbar.php';
 
     <!-- CONTENIDO PRINCIPAL -->
     <main class="container my-5">
-        
+
         <!-- SECCIÓN: INTRODUCCIÓN (HTML ENRIQUECIDO) -->
         <section class="row mb-5 text-center">
             <div class="col-lg-8 mx-auto">
                 <div class="fs-5 text-muted" style="line-height: 1.8;">
-                    <?= $settings['sptf_intro'] ?? '<p>El Campeonato Nacional de Rugby XVs Femenil es la competición de mayor nivel y exigencia física en nuestro país.</p>' ?>
+                    <?= $settings['sptf_intro'] ?? '<p>El representativo nacional femenil que porta con orgullo la camiseta de México en escenarios internacionales.</p>' ?>
                 </div>
             </div>
         </section>
 
         <!-- SECCIÓN: EQUIPOS PARTICIPANTES -->
+        <?php if (!empty($equipos_xvs)): ?>
         <section class="mb-5 pb-4 border-bottom">
             <div class="row mb-4">
                 <div class="col-12">
-                    <h2 class="page-title">Equipos Participantes (Temporada Actual)</h2>
+                    <h2 class="page-title">Nuestras Serpientes</h2>
                 </div>
             </div>
-            
+
             <div class="row g-4">
-                <?php foreach($equipos_xvs as $equipo): ?>
+                <?php foreach ($equipos_xvs as $equipo): ?>
                 <div class="col-xl-3 col-lg-4 col-md-6 col-sm-6">
                     <div class="team-card">
                         <div class="team-logo-placeholder">
@@ -85,6 +109,7 @@ include 'includes/navbar.php';
                 <?php endforeach; ?>
             </div>
         </section>
+        <?php endif; ?>
 
         <!-- SECCIÓN: STAFF TÉCNICO (DINÁMICO) -->
         <?php if (!empty($staff)): ?>
@@ -94,9 +119,9 @@ include 'includes/navbar.php';
                     <h2 class="section-title border-0 pb-0 mb-2">Staff Técnico</h2>
                 </div>
             </div>
-            
+
             <div class="row g-3">
-                <?php foreach($staff as $miembro): ?>
+                <?php foreach ($staff as $miembro): ?>
                 <div class="col-lg-4 col-md-6">
                     <div class="staff-card shadow-sm bg-white">
                         <div class="staff-icon">
@@ -113,44 +138,55 @@ include 'includes/navbar.php';
         </section>
         <?php endif; ?>
 
-        <!-- SECCIÓN: HISTÓRICO DE CAMPEONATOS (DINÁMICO) -->
+        <!-- SECCIÓN: ÚLTIMAS PARTICIPACIONES (DINÁMICO) -->
+        <?php if (!empty($participaciones)): ?>
         <section class="mb-5">
             <div class="row mb-4">
                 <div class="col-12">
-                    <h2 class="page-title">Histórico de Campeonas</h2>
-                    <p class="text-muted">Registro de los clubes que han conquistado el título nacional a lo largo de los años.</p>
+                    <h2 class="page-title">Últimas Participaciones</h2>
+                    <p class="text-muted">Compromisos oficiales, torneos internacionales y resultados recientes de Las Serpientes Femenil.</p>
                 </div>
             </div>
 
             <div class="row">
                 <div class="col-12">
-                    <div class="historical-table-container table-responsive">
-                        <table class="table table-borderless table-historic mb-0">
-                            <thead>
-                                <tr>
-                                    <th scope="col" style="width: 60px;" class="text-center"><i class="bi bi-trophy-fill text-warning fs-5"></i></th>
-                                    <th scope="col">Temporada</th>
-                                    <th scope="col">Campeón (1er Lugar)</th>
-                                    <th scope="col">Subcampeón (2do Lugar)</th>
-                                    <th scope="col">Jugadora Destacada (MVP)</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <?php foreach($historico_campeonas as $index => $historia): ?>
-                                <tr>
-                                    <td class="text-center fw-bold text-muted"><?= $index + 1 ?></td>
-                                    <td class="fw-semibold text-dark"><?= e($historia['temporada']) ?></td>
-                                    <td><span class="champ-name"><i class="bi bi-star-fill text-warning me-1 small"></i> <?= e($historia['campeon']) ?></span></td>
-                                    <td><?= e($historia['subcampeon']) ?></td>
-                                    <td class="fst-italic text-secondary"><?= e($historia['mvp']) ?></td>
-                                </tr>
-                                <?php endforeach; ?>
-                            </tbody>
-                        </table>
+                    <div class="historical-table-container border">
+                        <div class="table-responsive">
+                            <table class="table table-hover table-borderless table-historic mb-0 align-middle">
+                                <thead style="background-color: var(--gris-fondo);">
+                                    <tr>
+                                        <th scope="col" class="text-center text-uppercase small" style="color: var(--verde-principal); min-width: 130px;">Año / Fecha</th>
+                                        <th scope="col" class="text-uppercase small" style="color: var(--verde-principal); min-width: 240px;">Torneo / Competencia</th>
+                                        <th scope="col" class="text-uppercase small" style="color: var(--verde-principal); min-width: 180px;">Sede / País</th>
+                                        <th scope="col" class="text-end pe-4 text-uppercase small" style="color: var(--verde-principal); min-width: 190px;">Resultado / Posición</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <?php foreach ($participaciones as $item): ?>
+                                    <tr>
+                                        <td class="text-center text-nowrap">
+                                            <span class="badge-part-fecha"><?= e($item['fecha'] ?? '-') ?></span>
+                                        </td>
+                                        <td class="fw-bold text-dark text-nowrap"><?= e($item['torneo'] ?? '-') ?></td>
+                                        <td class="text-muted fw-semibold text-nowrap">
+                                            <i class="bi bi-geo-alt-fill text-danger me-1" aria-hidden="true"></i><?= e($item['sede'] ?? '-') ?>
+                                        </td>
+                                        <td class="text-end pe-4 text-nowrap">
+                                            <?= renderizarBadgeParticipacion((string)($item['resultado'] ?? '-')) ?>
+                                        </td>
+                                    </tr>
+                                    <?php endforeach; ?>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                    <div class="text-end mt-2 d-md-none">
+                        <small class="text-muted"><i class="bi bi-arrows-expand-vertical me-1" style="transform: rotate(90deg); display: inline-block;"></i> Desliza la tabla para ver más</small>
                     </div>
                 </div>
             </div>
         </section>
+        <?php endif; ?>
 
     </main>
 

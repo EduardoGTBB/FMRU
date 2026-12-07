@@ -28,6 +28,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     try {
+
+        $settings_previos  = $db->getAllSettings();
+        $archivos_a_borrar = [];
+
         $db->beginTransaction();
 
         if ($tab_activa === 'femenil') {
@@ -36,6 +40,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $db->updateSetting('sptf_hero_sub', recibir_post('sptf_hero_sub'));
             $db->updateSetting('sptf_intro', recibir_post('sptf_intro', true));
 
+            // Equipos Participantes Femenil
             $equipos_nuevos = [];
             $nombres = $_POST['sptf_equipo_nombre'] ?? [];
             $estados = $_POST['sptf_equipo_estado'] ?? [];
@@ -52,6 +57,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             $db->updateSetting('sptf_equipos', json_encode($equipos_nuevos, JSON_UNESCAPED_UNICODE));
 
+            // Staff Técnico Femenil
             $staff_nuevo = [];
             $staff_roles   = $_POST['sptf_staff_rol'] ?? [];
             $staff_nombres = $_POST['sptf_staff_nombre'] ?? [];
@@ -70,27 +76,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             $db->updateSetting('sptf_staff', json_encode($staff_nuevo, JSON_UNESCAPED_UNICODE));
 
-            $historico_nuevo = [];
-            $h_temp = $_POST['sptf_hist_temporada'] ?? [];
-            $h_camp = $_POST['sptf_hist_campeon'] ?? [];
-            $h_sub  = $_POST['sptf_hist_subcampeon'] ?? [];
-            $h_mvp  = $_POST['sptf_hist_mvp'] ?? [];
-            for ($i = 0; $i < count($h_temp); $i++) {
-                $temp_limpio = strip_tags(trim((string)$h_temp[$i]));
-                if ($temp_limpio !== '') {
-                    $historico_nuevo[] = [
-                        'temporada'  => $temp_limpio,
-                        'campeon'    => strip_tags(trim((string)($h_camp[$i] ?? ''))),
-                        'subcampeon' => strip_tags(trim((string)($h_sub[$i] ?? ''))),
-                        'mvp'        => strip_tags(trim((string)($h_mvp[$i] ?? '')))
+            // Últimas Participaciones Femenil
+            $participaciones_f = [];
+            $pf_fecha  = $_POST['sptf_part_fecha'] ?? [];
+            $pf_torneo = $_POST['sptf_part_torneo'] ?? [];
+            $pf_sede   = $_POST['sptf_part_sede'] ?? [];
+            $pf_res    = $_POST['sptf_part_resultado'] ?? [];
+            for ($i = 0; $i < count($pf_torneo); $i++) {
+                $torneo_limpio = strip_tags(trim((string)$pf_torneo[$i]));
+                $fecha_limpia  = strip_tags(trim((string)($pf_fecha[$i] ?? '')));
+                if ($torneo_limpio !== '' || $fecha_limpia !== '') {
+                    $participaciones_f[] = [
+                        'fecha'     => $fecha_limpia !== '' ? $fecha_limpia : '-',
+                        'torneo'    => $torneo_limpio !== '' ? $torneo_limpio : '-',
+                        'sede'      => strip_tags(trim((string)($pf_sede[$i] ?? '-'))) ?: '-',
+                        'resultado' => strip_tags(trim((string)($pf_res[$i] ?? '-'))) ?: '-'
                     ];
                 }
             }
-            $db->updateSetting('sptf_historico', json_encode($historico_nuevo, JSON_UNESCAPED_UNICODE));
+            $db->updateSetting('sptf_participaciones', json_encode($participaciones_f, JSON_UNESCAPED_UNICODE));
 
-            if ($img = procesar_imagen_segura('sptf_hero_img_file', 'assets/img/banner', 'sptf')) {
-                $db->updateSetting('sptf_hero_img', $img);
-            }
+            $archivos_a_borrar[] = reemplazar_imagen_setting($db, $settings_previos, 'sptf_hero_img_file', 'sptf_hero_img', 'assets/img/banner', 'sptf');
         }
 
         elseif ($tab_activa === 'varonil') {
@@ -99,6 +105,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $db->updateSetting('sptv_hero_sub', recibir_post('sptv_hero_sub'));
             $db->updateSetting('sptv_intro', recibir_post('sptv_intro', true));
 
+            // Equipos Participantes Varonil
             $equipos_v_nuevos = [];
             $nombres_v = $_POST['sptv_equipo_nombre'] ?? [];
             $estados_v = $_POST['sptv_equipo_estado'] ?? [];
@@ -115,6 +122,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             $db->updateSetting('sptv_equipos', json_encode($equipos_v_nuevos, JSON_UNESCAPED_UNICODE));
 
+            // Staff Técnico Varonil
             $staff_v_nuevo = [];
             $sv_roles   = $_POST['sptv_staff_rol'] ?? [];
             $sv_nombres = $_POST['sptv_staff_nombre'] ?? [];
@@ -133,30 +141,35 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             $db->updateSetting('sptv_staff', json_encode($staff_v_nuevo, JSON_UNESCAPED_UNICODE));
 
-            $hist_v_nuevo = [];
-            $hv_num     = $_POST['sptv_hist_no'] ?? [];
-            $hv_nombre  = $_POST['sptv_hist_nombre'] ?? [];
-            $hv_equipo  = $_POST['sptv_hist_equipo'] ?? [];
-            $hv_torneos = $_POST['sptv_hist_torneos'] ?? [];
-            for ($i = 0; $i < count($hv_nombre); $i++) {
-                $nombre_limpio = strip_tags(trim((string)$hv_nombre[$i]));
-                if ($nombre_limpio !== '') {
-                    $hist_v_nuevo[] = [
-                        'no_serpiente' => strip_tags(trim((string)($hv_num[$i] ?? ''))),
-                        'nombre'       => $nombre_limpio,
-                        'equipo'       => strip_tags(trim((string)($hv_equipo[$i] ?? '-'))),
-                        'torneos'      => strip_tags(trim((string)($hv_torneos[$i] ?? '0')))
+            // Últimas Participaciones Varonil
+            $participaciones_v = [];
+            $pv_fecha  = $_POST['sptv_part_fecha'] ?? [];
+            $pv_torneo = $_POST['sptv_part_torneo'] ?? [];
+            $pv_sede   = $_POST['sptv_part_sede'] ?? [];
+            $pv_res    = $_POST['sptv_part_resultado'] ?? [];
+            for ($i = 0; $i < count($pv_torneo); $i++) {
+                $torneo_limpio = strip_tags(trim((string)$pv_torneo[$i]));
+                $fecha_limpia  = strip_tags(trim((string)($pv_fecha[$i] ?? '')));
+                if ($torneo_limpio !== '' || $fecha_limpia !== '') {
+                    $participaciones_v[] = [
+                        'fecha'     => $fecha_limpia !== '' ? $fecha_limpia : '-',
+                        'torneo'    => $torneo_limpio !== '' ? $torneo_limpio : '-',
+                        'sede'      => strip_tags(trim((string)($pv_sede[$i] ?? '-'))) ?: '-',
+                        'resultado' => strip_tags(trim((string)($pv_res[$i] ?? '-'))) ?: '-'
                     ];
                 }
             }
-            $db->updateSetting('sptv_historico', json_encode($hist_v_nuevo, JSON_UNESCAPED_UNICODE));
+            $db->updateSetting('sptv_participaciones', json_encode($participaciones_v, JSON_UNESCAPED_UNICODE));
 
-            if ($img = procesar_imagen_segura('sptv_hero_img_file', 'assets/img/banner', 'sptv')) {
-                $db->updateSetting('sptv_hero_img', $img);
-            }
+            $archivos_a_borrar[] = reemplazar_imagen_setting($db, $settings_previos, 'sptv_hero_img_file', 'sptv_hero_img', 'assets/img/banner', 'sptv');
         }
 
         $db->commit();
+
+        foreach (array_filter($archivos_a_borrar) as $ruta_antigua) {
+            eliminar_archivo_imagen_seguro($ruta_antigua);
+        }
+        
         $nombre_seccion = $nombres_pestanas[$tab_activa] ?? 'Serpientes';
         $_SESSION['flash_mensaje'] = "Sección «{$nombre_seccion}» actualizada correctamente.";
         $_SESSION['flash_tipo'] = 'success';
@@ -175,13 +188,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 try {
-    $settings       = $db->getAllSettings();
-    $equipos_sptf   = json_decode($settings['sptf_equipos'] ?? '[]', true) ?: [];
-    $staff_sptf     = json_decode($settings['sptf_staff'] ?? '[]', true) ?: [];
-    $historico_sptf = json_decode($settings['sptf_historico'] ?? '[]', true) ?: [];
-    $equipos_sptv   = json_decode($settings['sptv_equipos'] ?? '[]', true) ?: [];
-    $staff_sptv     = json_decode($settings['sptv_staff'] ?? '[]', true) ?: [];
-    $historico_sptv = json_decode($settings['sptv_historico'] ?? '[]', true) ?: [];
+    $settings             = $db->getAllSettings();
+    $equipos_sptf         = json_decode($settings['sptf_equipos'] ?? '[]', true) ?: [];
+    $staff_sptf           = json_decode($settings['sptf_staff'] ?? '[]', true) ?: [];
+    $participaciones_sptf = json_decode($settings['sptf_participaciones'] ?? '[]', true) ?: [];
+    $equipos_sptv         = json_decode($settings['sptv_equipos'] ?? '[]', true) ?: [];
+    $staff_sptv           = json_decode($settings['sptv_staff'] ?? '[]', true) ?: [];
+    $participaciones_sptv = json_decode($settings['sptv_participaciones'] ?? '[]', true) ?: [];
 } catch (Throwable $e) {
     die('Error al cargar datos.');
 }
@@ -215,14 +228,16 @@ $iconos_staff = [
 
         <div class="container-fluid p-4">
 
-            <?php if ($mensaje !== ''): ?>
-                <?php $clase_alerta = in_array($tipo_mensaje, ['success', 'danger', 'warning', 'info'], true) ? $tipo_mensaje : 'info'; ?>
-                <div class="alert alert-<?= $clase_alerta ?> alert-dismissible fade show shadow-sm d-flex align-items-center" role="alert">
-                    <i class="bi <?= $clase_alerta === 'success' ? 'bi-check-circle-fill' : 'bi-exclamation-triangle-fill' ?> me-2 fs-5"></i>
-                    <div><?= e($mensaje) ?></div>
-                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Cerrar"></button>
-                </div>
-            <?php endif; ?>
+            <div id="alertaExcelSerpientes">
+                <?php if ($mensaje !== ''): ?>
+                    <?php $clase_alerta = in_array($tipo_mensaje, ['success', 'danger', 'warning', 'info'], true) ? $tipo_mensaje : 'info'; ?>
+                    <div class="alert alert-<?= $clase_alerta ?> alert-dismissible fade show shadow-sm d-flex align-items-center" role="alert">
+                        <i class="bi <?= $clase_alerta === 'success' ? 'bi-check-circle-fill' : 'bi-exclamation-triangle-fill' ?> me-2 fs-5"></i>
+                        <div><?= e($mensaje) ?></div>
+                        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Cerrar"></button>
+                    </div>
+                <?php endif; ?>
+            </div>
 
             <h3 class="fw-bold mb-4" style="color: #bf2333;">Gestor de Selecciones (Serpientes)</h3>
 
@@ -271,6 +286,7 @@ $iconos_staff = [
                                             <div class="mb-2"><img src="../<?= e($settings['sptf_hero_img']) ?>" class="img-thumbnail" style="max-height: 100px;" alt="Banner Serpientes Femenil"></div>
                                         <?php endif; ?>
                                         <input type="file" name="sptf_hero_img_file" class="form-control form-control-sm" accept="image/jpeg, image/png, image/webp">
+                                        <?= texto_ayuda_imagen('1920×1080 px') ?>
                                     </div>
                                 </div>
 
@@ -281,7 +297,7 @@ $iconos_staff = [
                                 </div>
 
                                 <div class="d-flex justify-content-between align-items-end mb-4 border-bottom pb-2">
-                                    <h5 class="fw-bold text-dark mb-0">3. Equipos Participantes</h5>
+                                    <h5 class="fw-bold text-dark mb-0">3. Nuestras Serpientes</h5>
                                     <button type="button" class="btn btn-sm btn-outline-dark fw-bold" onclick="agregarEquipoSptF()"><i class="bi bi-plus-lg me-1"></i> Añadir Equipo</button>
                                 </div>
 
@@ -338,29 +354,40 @@ $iconos_staff = [
                                     <?php endforeach; ?>
                                 </div>
 
-                                <div class="d-flex justify-content-between align-items-end mb-4 border-bottom pb-2">
-                                    <h5 class="fw-bold text-dark mb-0">5. Histórico Seleccionados / Campeonas</h5>
-                                    <button type="button" class="btn btn-sm btn-outline-dark fw-bold" onclick="agregarHistoricoSptF()"><i class="bi bi-plus-lg me-1"></i> Añadir Registro</button>
+                                <!-- 5. ÚLTIMAS PARTICIPACIONES (FEMENIL) -->
+                                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4 border-bottom pb-2">
+                                    <h5 class="fw-bold text-dark mb-0"><i class="bi bi-globe-americas text-success me-2"></i>5. Últimas Participaciones</h5>
+                                    <div class="d-flex flex-wrap gap-2">
+                                        <button type="button" class="btn btn-sm btn-outline-secondary" onclick="descargarPlantillaSerpientes('femenil')" title="Descargar formato ejemplo para Excel">
+                                            <i class="bi bi-download me-1"></i> Plantilla Excel
+                                        </button>
+                                        <button type="button" class="btn btn-sm btn-success fw-bold" style="background-color: #116436; border-color: #116436;" onclick="abrirModalExcelSerpientes('spt_femenil', 'Serpientes Femenil')">
+                                            <i class="bi bi-file-earmark-excel-fill me-1"></i> Subir Excel (.xlsx / .csv)
+                                        </button>
+                                        <button type="button" class="btn btn-sm btn-outline-dark fw-bold" onclick="agregarParticipacionSptF()">
+                                            <i class="bi bi-plus-lg me-1"></i> Añadir Participación
+                                        </button>
+                                    </div>
                                 </div>
 
                                 <div class="table-responsive bg-white rounded border shadow-sm mb-5">
                                     <table class="table table-bordered align-middle mb-0">
                                         <thead class="table-light small text-uppercase">
                                             <tr>
-                                                <th>Temporada</th>
-                                                <th>Campeón (1er Lugar)</th>
-                                                <th>Subcampeón (2do Lugar)</th>
-                                                <th>Jugadora Destacada (MVP)</th>
+                                                <th style="min-width: 130px;">Año / Fecha</th>
+                                                <th style="min-width: 230px;">Torneo / Competencia</th>
+                                                <th style="min-width: 190px;">Sede / País</th>
+                                                <th style="min-width: 190px;">Resultado / Posición</th>
                                                 <th class="text-center" style="width: 60px;">Acción</th>
                                             </tr>
                                         </thead>
-                                        <tbody id="historico-sptf-container">
-                                            <?php foreach ($historico_sptf as $hist): ?>
-                                            <tr class="historico-sptf-row">
-                                                <td><input type="text" name="sptf_hist_temporada[]" class="form-control form-control-sm fw-bold" value="<?= e($hist['temporada']) ?>" required></td>
-                                                <td><input type="text" name="sptf_hist_campeon[]" class="form-control form-control-sm" value="<?= e($hist['campeon']) ?>" required></td>
-                                                <td><input type="text" name="sptf_hist_subcampeon[]" class="form-control form-control-sm" value="<?= e($hist['subcampeon']) ?>" required></td>
-                                                <td><input type="text" name="sptf_hist_mvp[]" class="form-control form-control-sm" value="<?= e($hist['mvp']) ?>" required></td>
+                                        <tbody id="participaciones-sptf-container">
+                                            <?php foreach ($participaciones_sptf as $part): ?>
+                                            <tr class="participacion-sptf-row">
+                                                <td><input type="text" name="sptf_part_fecha[]" class="form-control form-control-sm fw-bold text-center" value="<?= e($part['fecha'] ?? '') ?>" placeholder="Ej. 2025" required></td>
+                                                <td><input type="text" name="sptf_part_torneo[]" class="form-control form-control-sm fw-semibold" value="<?= e($part['torneo'] ?? '') ?>" placeholder="Ej. RAN Rugby Championship" required></td>
+                                                <td><input type="text" name="sptf_part_sede[]" class="form-control form-control-sm" value="<?= e($part['sede'] ?? '') ?>" placeholder="Ej. Ciudad de México" required></td>
+                                                <td><input type="text" name="sptf_part_resultado[]" class="form-control form-control-sm" value="<?= e($part['resultado'] ?? '') ?>" placeholder="Ej. Campeonas (1° Lugar)" required></td>
                                                 <td class="text-center">
                                                     <button type="button" class="btn btn-sm btn-outline-danger" onclick="this.closest('tr').remove()" title="Eliminar fila"><i class="bi bi-trash"></i></button>
                                                 </td>
@@ -408,6 +435,7 @@ $iconos_staff = [
                                             <div class="mb-2"><img src="../<?= e($settings['sptv_hero_img']) ?>" class="img-thumbnail" style="max-height: 100px;" alt="Banner Serpientes Varonil"></div>
                                         <?php endif; ?>
                                         <input type="file" name="sptv_hero_img_file" class="form-control form-control-sm" accept="image/jpeg, image/png, image/webp">
+                                        <?= texto_ayuda_imagen('1920×1080 px') ?>
                                     </div>
                                 </div>
 
@@ -418,7 +446,7 @@ $iconos_staff = [
                                 </div>
 
                                 <div class="d-flex justify-content-between align-items-end mb-4 border-bottom pb-2">
-                                    <h5 class="fw-bold text-dark mb-0">3. Equipos Participantes</h5>
+                                    <h5 class="fw-bold text-dark mb-0">3. Nuestras Serpientes</h5>
                                     <button type="button" class="btn btn-sm btn-outline-dark fw-bold" onclick="agregarEquipoSptV()"><i class="bi bi-plus-lg me-1"></i> Añadir Equipo</button>
                                 </div>
 
@@ -475,29 +503,40 @@ $iconos_staff = [
                                     <?php endforeach; ?>
                                 </div>
 
-                                <div class="d-flex justify-content-between align-items-end mb-4 border-bottom pb-2">
-                                    <h5 class="fw-bold text-dark mb-0">5. Histórico Seleccionados Nacionales</h5>
-                                    <button type="button" class="btn btn-sm btn-outline-dark fw-bold" onclick="agregarHistoricoSptV()"><i class="bi bi-plus-lg me-1"></i> Añadir Jugador</button>
+                                <!-- 5. ÚLTIMAS PARTICIPACIONES (VARONIL) -->
+                                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4 border-bottom pb-2">
+                                    <h5 class="fw-bold text-dark mb-0"><i class="bi bi-globe-americas text-success me-2"></i>5. Últimas Participaciones</h5>
+                                    <div class="d-flex flex-wrap gap-2">
+                                        <button type="button" class="btn btn-sm btn-outline-secondary" onclick="descargarPlantillaSerpientes('varonil')" title="Descargar formato ejemplo para Excel">
+                                            <i class="bi bi-download me-1"></i> Plantilla Excel
+                                        </button>
+                                        <button type="button" class="btn btn-sm btn-success fw-bold" style="background-color: #116436; border-color: #116436;" onclick="abrirModalExcelSerpientes('spt_varonil', 'Serpientes Varonil')">
+                                            <i class="bi bi-file-earmark-excel-fill me-1"></i> Subir Excel (.xlsx / .csv)
+                                        </button>
+                                        <button type="button" class="btn btn-sm btn-outline-dark fw-bold" onclick="agregarParticipacionSptV()">
+                                            <i class="bi bi-plus-lg me-1"></i> Añadir Participación
+                                        </button>
+                                    </div>
                                 </div>
 
                                 <div class="table-responsive bg-white rounded border shadow-sm mb-5">
                                     <table class="table table-bordered align-middle mb-0">
                                         <thead class="table-light small text-uppercase">
                                             <tr>
-                                                <th style="width: 130px;">No. Serpiente</th>
-                                                <th>Nombre</th>
-                                                <th>Equipo</th>
-                                                <th style="width: 130px;">No. Torneos</th>
+                                                <th style="min-width: 130px;">Año / Fecha</th>
+                                                <th style="min-width: 230px;">Torneo / Competencia</th>
+                                                <th style="min-width: 190px;">Sede / País</th>
+                                                <th style="min-width: 190px;">Resultado / Posición</th>
                                                 <th class="text-center" style="width: 60px;">Acción</th>
                                             </tr>
                                         </thead>
-                                        <tbody id="historico-sptv-container">
-                                            <?php foreach ($historico_sptv as $hist): ?>
-                                            <tr class="historico-sptv-row">
-                                                <td><input type="text" name="sptv_hist_no[]" class="form-control form-control-sm fw-bold text-center" value="<?= e($hist['no_serpiente'] ?? '') ?>" required></td>
-                                                <td><input type="text" name="sptv_hist_nombre[]" class="form-control form-control-sm" value="<?= e($hist['nombre'] ?? '') ?>" required></td>
-                                                <td><input type="text" name="sptv_hist_equipo[]" class="form-control form-control-sm" value="<?= e($hist['equipo'] ?? '-') ?>" required></td>
-                                                <td><input type="text" name="sptv_hist_torneos[]" class="form-control form-control-sm text-center" value="<?= e($hist['torneos'] ?? '0') ?>" required></td>
+                                        <tbody id="participaciones-sptv-container">
+                                            <?php foreach ($participaciones_sptv as $part): ?>
+                                            <tr class="participacion-sptv-row">
+                                                <td><input type="text" name="sptv_part_fecha[]" class="form-control form-control-sm fw-bold text-center" value="<?= e($part['fecha'] ?? '') ?>" placeholder="Ej. 2025" required></td>
+                                                <td><input type="text" name="sptv_part_torneo[]" class="form-control form-control-sm fw-semibold" value="<?= e($part['torneo'] ?? '') ?>" placeholder="Ej. RAN Rugby XVs Championship" required></td>
+                                                <td><input type="text" name="sptv_part_sede[]" class="form-control form-control-sm" value="<?= e($part['sede'] ?? '') ?>" placeholder="Ej. Ciudad de México" required></td>
+                                                <td><input type="text" name="sptv_part_resultado[]" class="form-control form-control-sm" value="<?= e($part['resultado'] ?? '') ?>" placeholder="Ej. Victoria 45 - 14" required></td>
                                                 <td class="text-center">
                                                     <button type="button" class="btn btn-sm btn-outline-danger" onclick="this.closest('tr').remove()" title="Eliminar fila"><i class="bi bi-trash"></i></button>
                                                 </td>
@@ -523,7 +562,69 @@ $iconos_staff = [
     </div>
 </div>
 
-<!-- <script>if(!window.bootstrap){document.write('<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"><\/script>');}</script> -->
+<!-- MODAL BOOTSTRAP 5.3 PARA SUBIR EXCEL DE PARTICIPACIONES -->
+<div class="modal fade" id="modalExcelSerpientes" tabindex="-1" aria-labelledby="modalExcelSptLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg">
+            <div class="modal-header border-bottom-0 pb-0">
+                <h5 class="modal-title fw-bold text-dark" id="modalExcelSptLabel">
+                    <i class="bi bi-file-earmark-excel-fill text-success me-2"></i>Importar Participaciones (<span id="lblSeccionSptExcel">Serpientes</span>)
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <form id="formExcelSerpientes" data-no-resilience="true">
+                <?= csrf_campo() ?>
+                <input type="hidden" name="seccion_destino" id="inputSeccionSptExcel" value="spt_femenil">
+
+                <div class="modal-body">
+                    <div class="alert alert-light border small text-muted mb-3">
+                        <strong class="text-dark d-block mb-1"><i class="bi bi-info-circle me-1"></i>Columnas esperadas en la Hoja 1:</strong>
+                        <code>Año / Fecha</code> | <code>Torneo</code> | <code>Sede</code> | <code>Resultado</code>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-bold text-dark" for="archivoExcelSptInput">Selecciona tu archivo (.xlsx o .csv)</label>
+                        <input type="file" class="form-control" name="archivo_excel" id="archivoExcelSptInput" accept=".xlsx,.csv" required>
+                        <div class="form-text">Tamaño máximo permitido: 2 MB.</div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-bold text-dark d-block">Modo de carga</label>
+                        <div class="form-check">
+                            <input class="form-check-input" type="radio" name="modo_importacion" id="modoReemplazarSpt" value="reemplazar" checked>
+                            <label class="form-check-label small" for="modoReemplazarSpt">
+                                <strong>Reemplazar tabla actual</strong> con los datos del Excel
+                            </label>
+                        </div>
+                        <div class="form-check mt-1">
+                            <input class="form-check-input" type="radio" name="modo_importacion" id="modoAgregarSpt" value="agregar">
+                            <label class="form-check-label small" for="modoAgregarSpt">
+                                <strong>Añadir al final</strong> conservando las participaciones actuales
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="form-check form-switch bg-light p-2 ps-5 rounded border">
+                        <input class="form-check-input" type="checkbox" name="guardar_directo" id="switchGuardarDirectoSpt" value="1" checked>
+                        <label class="form-check-label small fw-semibold text-dark" for="switchGuardarDirectoSpt">
+                            Guardar cambios inmediatamente en el portal público
+                        </label>
+                    </div>
+
+                    <div id="errorModalExcelSpt" class="alert alert-danger small py-2 mt-3 mb-0 d-none"></div>
+                </div>
+
+                <div class="modal-footer border-top-0 pt-0">
+                    <button type="button" class="btn btn-light border" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-success fw-bold" id="btnProcesarExcelSpt" style="background-color: #116436; border-color: #116436;">
+                        <i class="bi bi-cloud-arrow-up-fill me-1"></i> Procesar Excel
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
 <script>
     const opcionesIconosStaff = `
         <option value="bi-person-badge-fill">Entrenador / Coach</option>
@@ -532,6 +633,135 @@ $iconos_staff = [
         <option value="bi-clipboard-check-fill">Manager / Coordinador</option>
         <option value="bi-person-fill">Staff General</option>
     `;
+
+    // OWASP DOM-Safe: Crea filas asignando propiedades .value sin inyectar cadenas crudas en innerHTML
+    function crearFilaParticipacionDOM(prefijo, datos = {}) {
+        const tr = document.createElement('tr');
+        tr.className = `participacion-${prefijo}-row`;
+        tr.innerHTML = `
+            <td><input type="text" name="${prefijo}_part_fecha[]" class="form-control form-control-sm fw-bold text-center inp-fecha" placeholder="Ej. 2025" required></td>
+            <td><input type="text" name="${prefijo}_part_torneo[]" class="form-control form-control-sm fw-semibold inp-torneo" placeholder="Torneo o Test Match" required></td>
+            <td><input type="text" name="${prefijo}_part_sede[]" class="form-control form-control-sm inp-sede" placeholder="Ciudad, País" required></td>
+            <td><input type="text" name="${prefijo}_part_resultado[]" class="form-control form-control-sm inp-res" placeholder="Ej. Campeón / Victoria 32-10" required></td>
+            <td class="text-center">
+                <button type="button" class="btn btn-sm btn-outline-danger" onclick="this.closest('tr').remove()" title="Eliminar fila"><i class="bi bi-trash"></i></button>
+            </td>
+        `;
+        tr.querySelector('.inp-fecha').value  = datos.fecha || '';
+        tr.querySelector('.inp-torneo').value = datos.torneo || '';
+        tr.querySelector('.inp-sede').value   = datos.sede || '';
+        tr.querySelector('.inp-res').value    = datos.resultado || '';
+        return tr;
+    }
+
+    function agregarParticipacionSptF(datos = {}) {
+        document.getElementById('participaciones-sptf-container').appendChild(crearFilaParticipacionDOM('sptf', datos));
+    }
+
+    function agregarParticipacionSptV(datos = {}) {
+        document.getElementById('participaciones-sptv-container').appendChild(crearFilaParticipacionDOM('sptv', datos));
+    }
+
+    function descargarPlantillaSerpientes(rama) {
+        const ejTorneo = (rama === 'femenil') ? 'RAN Rugby Championship Femenil' : 'RAN Rugby XVs Championship';
+        const ejRes    = (rama === 'femenil') ? 'Campeonas (1° Lugar)' : 'Victoria 45 - 14';
+        const csv = `\uFEFFAño / Fecha,Torneo / Competencia,Sede / País,Resultado / Posición\r\n2025,${ejTorneo},"Ciudad de México, México",${ejRes}\r\n2024,Test Match Internacional,"Kingston, Jamaica",Subcampeón (2° Lugar)\r\n`;
+
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `plantilla_participaciones_serpientes_${rama}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+    }
+
+    function abrirModalExcelSerpientes(seccion, etiqueta) {
+        document.getElementById('inputSeccionSptExcel').value = seccion;
+        document.getElementById('lblSeccionSptExcel').textContent = etiqueta;
+        document.getElementById('archivoExcelSptInput').value = '';
+        const errBox = document.getElementById('errorModalExcelSpt');
+        errBox.classList.add('d-none');
+        errBox.textContent = '';
+
+        const modalEl = document.getElementById('modalExcelSerpientes');
+        if (window.bootstrap && bootstrap.Modal) {
+            bootstrap.Modal.getOrCreateInstance(modalEl).show();
+        }
+    }
+
+    document.getElementById('formExcelSerpientes').addEventListener('submit', async function (e) {
+        e.preventDefault();
+        const fileInput = document.getElementById('archivoExcelSptInput');
+        const errBox = document.getElementById('errorModalExcelSpt');
+        const btnSubmit = document.getElementById('btnProcesarExcelSpt');
+        errBox.classList.add('d-none');
+
+        if (!fileInput.files || fileInput.files.length === 0) return;
+        if (fileInput.files[0].size > 2 * 1024 * 1024) {
+            errBox.textContent = 'El archivo supera los 2 MB permitidos.';
+            errBox.classList.remove('d-none');
+            return;
+        }
+
+        const htmlOriginal = btnSubmit.innerHTML;
+        btnSubmit.disabled = true;
+        btnSubmit.innerHTML = '<span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>Procesando...';
+
+        try {
+            const formData = new FormData(this);
+            if (!document.getElementById('switchGuardarDirectoSpt').checked) {
+                formData.set('guardar_directo', '0');
+            }
+
+            const resp = await fetch('procesar_excel_historico.php', {
+                method: 'POST',
+                headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                body: formData,
+                credentials: 'same-origin'
+            });
+
+            const data = await resp.json();
+            if (!resp.ok || !data.ok) {
+                errBox.textContent = data.message || 'No se pudo procesar el archivo Excel.';
+                errBox.classList.remove('d-none');
+                return;
+            }
+
+            const seccion = document.getElementById('inputSeccionSptExcel').value;
+            const prefijo = (seccion === 'spt_femenil') ? 'sptf' : 'sptv';
+            const tbody = document.getElementById(`participaciones-${prefijo}-container`);
+
+            tbody.replaceChildren();
+            data.registros.forEach(reg => {
+                tbody.appendChild(crearFilaParticipacionDOM(prefijo, reg));
+            });
+
+            const modalEl = document.getElementById('modalExcelSerpientes');
+            if (window.bootstrap && bootstrap.Modal) {
+                bootstrap.Modal.getInstance(modalEl)?.hide();
+            }
+
+            const alertaWrap = document.getElementById('alertaExcelSerpientes');
+            alertaWrap.innerHTML = `
+                <div class="alert alert-success alert-dismissible fade show shadow-sm d-flex align-items-center" role="alert">
+                    <i class="bi bi-check-circle-fill me-2 fs-5"></i>
+                    <div class="msg-spt-ok"></div>
+                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Cerrar"></button>
+                </div>
+            `;
+            alertaWrap.querySelector('.msg-spt-ok').textContent = data.message;
+
+        } catch (err) {
+            errBox.textContent = 'Error de conexión al subir el archivo. Verifica tu red e intenta nuevamente.';
+            errBox.classList.remove('d-none');
+        } finally {
+            btnSubmit.disabled = false;
+            btnSubmit.innerHTML = htmlOriginal;
+        }
+    });
 
     function agregarEquipoSptF() {
         const container = document.getElementById('equipos-sptf-container');
@@ -603,22 +833,6 @@ $iconos_staff = [
         container.insertAdjacentHTML('beforeend', html);
     }
 
-    function agregarHistoricoSptF() {
-        const tbody = document.getElementById('historico-sptf-container');
-        const html = `
-            <tr class="historico-sptf-row">
-                <td><input type="text" name="sptf_hist_temporada[]" class="form-control form-control-sm fw-bold" placeholder="Ej. 2025 - 2026" required></td>
-                <td><input type="text" name="sptf_hist_campeon[]" class="form-control form-control-sm" placeholder="Equipo Campeón" required></td>
-                <td><input type="text" name="sptf_hist_subcampeon[]" class="form-control form-control-sm" placeholder="Subcampeón" required></td>
-                <td><input type="text" name="sptf_hist_mvp[]" class="form-control form-control-sm" placeholder="Nombre MVP" required></td>
-                <td class="text-center">
-                    <button type="button" class="btn btn-sm btn-outline-danger" onclick="this.closest('tr').remove()" title="Eliminar fila"><i class="bi bi-trash"></i></button>
-                </td>
-            </tr>
-        `;
-        tbody.insertAdjacentHTML('beforeend', html);
-    }
-
     function agregarStaffSptV() {
         const container = document.getElementById('staff-sptv-container');
         const html = `
@@ -643,23 +857,6 @@ $iconos_staff = [
             </div>
         `;
         container.insertAdjacentHTML('beforeend', html);
-    }
-
-    function agregarHistoricoSptV() {
-        const tbody = document.getElementById('historico-sptv-container');
-        const nextNum = tbody.querySelectorAll('tr').length + 1;
-        const html = `
-            <tr class="historico-sptv-row">
-                <td><input type="text" name="sptv_hist_no[]" class="form-control form-control-sm fw-bold text-center" value="${nextNum}" required></td>
-                <td><input type="text" name="sptv_hist_nombre[]" class="form-control form-control-sm" placeholder="Nombre del Jugador" required></td>
-                <td><input type="text" name="sptv_hist_equipo[]" class="form-control form-control-sm" value="-" required></td>
-                <td><input type="text" name="sptv_hist_torneos[]" class="form-control form-control-sm text-center" value="1" required></td>
-                <td class="text-center">
-                    <button type="button" class="btn btn-sm btn-outline-danger" onclick="this.closest('tr').remove()" title="Eliminar fila"><i class="bi bi-trash"></i></button>
-                </td>
-            </tr>
-        `;
-        tbody.insertAdjacentHTML('beforeend', html);
     }
 </script>
 </body>

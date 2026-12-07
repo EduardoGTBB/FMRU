@@ -1,28 +1,40 @@
 <?php
 /**
  * FEDERACIÓN MEXICANA DE RUGBY - GAME ON
- * Arquitectura Segura - OWASP Compliance
+ * Arquitectura Segura - OWASP Compliance & Bootstrap 5.3
  */
-ini_set('session.cookie_httponly', 1);
-ini_set('session.cookie_secure', 1); 
-ini_set('session.use_only_cookies', 1);
-session_start();
+if (session_status() === PHP_SESSION_NONE) {
+    ini_set('session.cookie_httponly', '1');
+    ini_set('session.use_only_cookies', '1');
+    if (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') {
+        ini_set('session.cookie_secure', '1');
+    }
+    session_start();
+}
 
 require_once __DIR__ . '/admin/config/db.php';
 global $db;
 
-$settings = $db->getAllSettings();
+if (!function_exists('obtener_url_externa_segura')) {
+    function obtener_url_externa_segura(?string $url): string {
+        $url = trim((string)$url);
+        if ($url === '') return '';
+        $esquema = strtolower((string)parse_url($url, PHP_URL_SCHEME));
+        return (filter_var($url, FILTER_VALIDATE_URL) !== false && in_array($esquema, ['https', 'http'], true)) ? $url : '';
+    }
+}
+
+$settings  = $db->getAllSettings();
 $variantes = json_decode($settings['go_tarjetas'] ?? '[]', true) ?: [];
 
-// Adaptación automática del grid según el número de variantes
-$col_class = (count($variantes) === 1) ? 'col-lg-8' : ((count($variantes) === 2 || count($variantes) === 4) ? 'col-lg-6' : 'col-lg-4');
+$col_class     = (count($variantes) === 1) ? 'col-lg-8' : ((count($variantes) === 2 || count($variantes) === 4) ? 'col-lg-6' : 'col-lg-4');
 $border_colors = ['var(--verde-claro)', 'var(--rojo-institucional)', 'var(--azul-oscuro)', 'var(--verde-principal)'];
 $icon_colors   = ['var(--rojo-institucional)', 'var(--verde-principal)', 'var(--verde-claro)', 'var(--azul-oscuro)'];
 
-$page_title = "Game On"; 
+$page_title = 'Game On';
 
-include 'includes/head.php';
-include 'includes/navbar.php'; 
+include __DIR__ . '/includes/head.php';
+include __DIR__ . '/includes/navbar.php';
 ?>
 
     <!-- BANNER HERO DINÁMICO -->
@@ -48,33 +60,55 @@ include 'includes/navbar.php';
     </header>
 
     <main class="container my-5">
-        
-        <!-- INTRODUCCIÓN (HTML ENRIQUECIDO) -->
+
+        <!-- INTRODUCCIÓN (HTML ENRIQUECIDO SANITIZADO) -->
         <section class="row mb-5 text-center">
             <div class="col-lg-10 mx-auto">
                 <h2 class="section-title border-0 pb-0 mb-3">
                     <?= e($settings['go_intro_titulo'] ?? '¿Qué es Game On?') ?>
                 </h2>
                 <div class="fs-5 text-muted" style="line-height: 1.8;">
-                    <?= $settings['go_intro'] ?? '<p><strong>Game On</strong> es una iniciativa global adoptada por la FMRU para garantizar que el rugby siga siendo divertido, seguro y accesible.</p>' ?>
+                    <?php
+                    $intro_go = $settings['go_intro'] ?? '<p><strong>Game On</strong> es una iniciativa global adoptada por la FMRU para garantizar que el rugby siga siendo divertido, seguro y accesible.</p>';
+                    echo function_exists('formatear_texto_publico') ? formatear_texto_publico($intro_go) : $intro_go;
+                    ?>
                 </div>
             </div>
         </section>
 
-        <!-- VARIANTES (TARJETAS DINÁMICAS) -->
+        <!-- VARIANTES (TARJETAS DINÁMICAS CON ENLACE EXTERNO OPCIONAL) -->
         <section class="row g-4 justify-content-center mb-5">
-            <?php foreach($variantes as $i => $v): ?>
-            <div class="<?= $col_class ?> col-md-6">
-                <div class="variant-card" style="border-top-color: <?= $border_colors[$i % count($border_colors)] ?>;">
-                    <div class="variant-icon" style="color: <?= $icon_colors[$i % count($icon_colors)] ?>;">
-                        <i class="bi <?= e($v['icono'] ?? 'bi-trophy-fill') ?>"></i>
-                    </div>
-                    <h3 class="fw-bold text-dark mb-3"><?= e($v['titulo']) ?></h3>
-                    <div class="text-muted small" style="line-height: 1.6;">
-                        <?= $v['texto'] ?>
-                    </div>
+            <?php foreach ($variantes as $i => $v): ?>
+                <?php
+                $url_segura = obtener_url_externa_segura($v['enlace'] ?? '');
+                $texto_cta  = trim((string)($v['texto_enlace'] ?? '')) ?: 'Ver más';
+                $cuerpo_txt = (string)($v['texto'] ?? '');
+                ?>
+                <div class="<?= $col_class ?> col-md-6">
+                    <article class="variant-card <?= $url_segura !== '' ? 'card-has-link' : '' ?>"
+                             style="border-top-color: <?= $border_colors[$i % count($border_colors)] ?>;">
+                        <div class="variant-icon" style="color: <?= $icon_colors[$i % count($icon_colors)] ?>;">
+                            <i class="bi <?= e($v['icono'] ?? 'bi-trophy-fill') ?>" aria-hidden="true"></i>
+                        </div>
+                        <h3 class="fw-bold text-dark mb-3"><?= e($v['titulo'] ?? '') ?></h3>
+                        <div class="text-muted small card-rich-text" style="line-height: 1.6;">
+                            <?= function_exists('formatear_texto_publico') ? formatear_texto_publico($cuerpo_txt) : $cuerpo_txt ?>
+                        </div>
+
+                        <?php if ($url_segura !== ''): ?>
+                            <div class="card-cta-footer">
+                                <a href="<?= e($url_segura) ?>"
+                                   target="_blank"
+                                   rel="noopener noreferrer"
+                                   class="card-cta-link stretched-link"
+                                   aria-label="<?= e($texto_cta . ' sobre ' . ($v['titulo'] ?? 'variante')) ?> (abre en pestaña nueva)">
+                                    <span><?= e($texto_cta) ?></span>
+                                    <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
+                                </a>
+                            </div>
+                        <?php endif; ?>
+                    </article>
                 </div>
-            </div>
             <?php endforeach; ?>
         </section>
 
@@ -83,13 +117,13 @@ include 'includes/navbar.php';
             <h3 class="fw-bold mb-3 text-dark">¡No dejes que el juego se detenga!</h3>
             <p class="text-muted mb-4">Descarga el manual completo de adaptaciones de Game On o busca un club cerca de ti para empezar a jugar hoy mismo.</p>
             <div class="d-flex justify-content-center gap-3 flex-wrap">
-                <a href="documentos.php" class="btn btn-rojo rounded-pill px-4"><i class="bi bi-download me-2"></i> Descargar Manual</a>
+                <a href="documentos.php" class="btn btn-rojo rounded-pill px-4"><i class="bi bi-download me-2" aria-hidden="true"></i> Descargar Manual</a>
                 <a href="index.php#directorio-section" class="btn btn-outline-dark rounded-pill px-4 fw-bold">Buscar Club</a>
             </div>
         </section>
 
     </main>
 
-    <?php include 'includes/footer.php'; ?>
+    <?php include __DIR__ . '/includes/footer.php'; ?>
 </body>
 </html>

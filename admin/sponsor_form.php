@@ -44,7 +44,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $nivel_post  = in_array($nivel_raw, $niveles_permitidos, true) ? $nivel_raw : 'Proveedor Oficial';
     $rotativo_post = ($nivel_post === 'Patrocinador Principal') ? 0 : 1;
     $orden_post  = max(1, (int)($_POST['orden'] ?? 1));
-    $activo_post = isset($_POST['activo']) ? 1 : 0;
+    // $activo_post = isset($_POST['activo']) ? 1 : 0;
+    $activo_post = (isset($_POST['activo']) && (string)$_POST['activo'] !== '0') ? 1 : 0;
     $imagen_final = $imagen_url_actual;
 
     // OWASP: Validar enlace externo permitiendo únicamente '#' o esquemas http/https
@@ -79,6 +80,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 throw new RuntimeException('Debes subir un logotipo para el nuevo sponsor.');
             }
 
+            $imagen_anterior = $imagen_url_actual;
             $db->beginTransaction();
 
             if ($id) {
@@ -108,6 +110,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             $db->commit();
+
+            if ($id && $nuevo_logo !== null && $imagen_anterior !== '' && $imagen_anterior !== $imagen_final) {
+                eliminar_archivo_imagen_seguro($imagen_anterior);
+            }
+
             $tipo_mensaje = 'success';
             $nombre = $nombre_post;
             $enlace = $enlace_post;
@@ -206,8 +213,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                     <div class="form-text">Calculado automáticamente al agregar nuevos.</div>
                                 </div>
                                 <div class="col-md-6 d-flex align-items-end">
+                                    <!-- <div class="form-check form-switch mb-2">
+                                        <input class="form-check-input" type="checkbox" name="activo" id="activoSwitch" <= $activo ? 'checked' : '' ?>>
+                                        <label class="form-check-label fw-bold text-dark" for="activoSwitch">Publicar</label>
+                                    </div> -->
                                     <div class="form-check form-switch mb-2">
-                                        <input class="form-check-input" type="checkbox" name="activo" id="activoSwitch" <?= $activo ? 'checked' : '' ?>>
+                                        <input class="form-check-input" type="checkbox" role="switch" name="activo" id="activoSwitch" value="1" <?= ((int)$activo === 1) ? 'checked' : '' ?>>
                                         <label class="form-check-label fw-bold text-dark" for="activoSwitch">Publicar</label>
                                     </div>
                                 </div>
@@ -223,7 +234,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                     </div>
                                 <?php endif; ?>
                                 <input class="form-control" type="file" name="imagen" id="imagenFile" accept="image/jpeg, image/png, image/webp, image/svg+xml" <?= !$id ? 'required' : '' ?>>
-                                <div class="form-text"><span class="text-danger fw-bold"><?= $id ? 'Opcional.' : 'Requerido.' ?></span> Formatos: PNG, JPG, WEBP, SVG. Max: 2MB.</div>
+                                <?= texto_ayuda_imagen('500×300 px con fondo transparente', !$id, false, true) ?>
+                                <!-- <div class="form-text"><span class="text-danger fw-bold"><?= $id ? 'Opcional.' : 'Requerido.' ?></span> Formatos: PNG, JPG, WEBP, SVG. Max: 2MB.</div> -->
                             </div>
 
                             <div class="d-grid gap-2 mt-4">

@@ -288,11 +288,44 @@ class GestorConsultas {
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
+    /**
+     * Obtiene noticias activas paginadas para el blog público sin cargar columnas pesadas (LONGTEXT/JSON).
+     */
+    public function getNoticiasPaginadas(int $limit, int $offset): array {
+        $sql = "SELECT id, categoria, titulo, extracto, fecha_publicacion, imagen_url
+                FROM fmru_noticias
+                WHERE activo = 1 AND tipo != 'comunicado'
+                ORDER BY fecha_publicacion DESC, id DESC
+                LIMIT :limit OFFSET :offset";
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->bindValue(':limit', max(1, $limit), PDO::PARAM_INT);
+        $stmt->bindValue(':offset', max(0, $offset), PDO::PARAM_INT);
+        $stmt->execute();
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
     public function getComunicadosRecientes($limit = 4) {
         $stmt = $this->pdo->prepare("SELECT * FROM fmru_noticias WHERE activo = 1 AND tipo = 'comunicado' ORDER BY fecha_publicacion DESC, id DESC LIMIT :limit");
         $stmt->bindValue(':limit', (int)$limit, PDO::PARAM_INT);
         $stmt->execute();
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    /**
+     * Obtiene una noticia o comunicado para el portal público únicamente si está activo (activo = 1).
+     */
+    public function getNoticiaPublicaById(int $id, ?string $tipo = null) {
+        if ($tipo === 'comunicado') {
+            $stmt = $this->pdo->prepare("SELECT * FROM fmru_noticias WHERE id = ? AND activo = 1 AND tipo = 'comunicado' LIMIT 1");
+            $stmt->execute([$id]);
+        } elseif ($tipo === 'noticia') {
+            $stmt = $this->pdo->prepare("SELECT * FROM fmru_noticias WHERE id = ? AND activo = 1 AND tipo != 'comunicado' LIMIT 1");
+            $stmt->execute([$id]);
+        } else {
+            $stmt = $this->pdo->prepare("SELECT * FROM fmru_noticias WHERE id = ? AND activo = 1 LIMIT 1");
+            $stmt->execute([$id]);
+        }
+        return $stmt->fetch(PDO::FETCH_ASSOC);
     }
 
     public function getBannersActivos() {

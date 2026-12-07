@@ -5,6 +5,24 @@ exigir_sesion_admin();
 require_once __DIR__ . '/config/db.php';
 global $db;
 
+// Respaldo defensivo si aún no se pega la función en seguridad.php
+if (!function_exists('validar_url_externa_opcional')) {
+    function validar_url_externa_opcional(string $url_raw, string $titulo_referencia = ''): string {
+        $url = preg_replace('/[\x00-\x1F\x7F]+/', '', trim($url_raw)) ?? '';
+        if ($url === '') return '';
+        if (preg_match('/^www\.[a-z0-9\-]+\.[a-z]{2,}/i', $url) === 1) $url = 'https://' . $url;
+        $url = str_replace(' ', '%20', $url);
+        $partes  = parse_url($url);
+        $esquema = strtolower((string)($partes['scheme'] ?? ''));
+        $host    = (string)($partes['host'] ?? '');
+        if (strlen($url) > 500 || filter_var($url, FILTER_VALIDATE_URL) === false || !in_array($esquema, ['https', 'http'], true) || $host === '') {
+            $ref = $titulo_referencia !== '' ? " en la tarjeta «{$titulo_referencia}»" : '';
+            throw new RuntimeException("El enlace externo{$ref} no es válido. Debe iniciar con https:// o http://.");
+        }
+        return $url;
+    }
+}
+
 $custom_title = 'Gestión de Competencias';
 
 $nombres_pestanas = [
@@ -31,6 +49,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     try {
+        $settings_previos  = $db->getAllSettings();
+        $archivos_a_borrar = [];
+
         $db->beginTransaction();
 
         if ($tab_activa === 'xvs_varonil') {
@@ -40,9 +61,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $db->updateSetting('xvsv_intro', recibir_post('xvsv_intro', true));
 
             $clubes_nuevos = [];
-            $nombres_club = $_POST['xvsv_club_nombre'] ?? [];
-            $estados_club = $_POST['xvsv_club_estado'] ?? [];
-            for ($i = 0; $i < count($nombres_club); $i++) {
+            $nombres_club = is_array($_POST['xvsv_club_nombre'] ?? null) ? $_POST['xvsv_club_nombre'] : [];
+            $estados_club = is_array($_POST['xvsv_club_estado'] ?? null) ? $_POST['xvsv_club_estado'] : [];
+            for ($i = 0, $total = count($nombres_club); $i < $total; $i++) {
                 $nombre_limpio = strip_tags(trim((string)$nombres_club[$i]));
                 $estado_limpio = strip_tags(trim((string)($estados_club[$i] ?? '')));
                 if ($nombre_limpio !== '') {
@@ -55,9 +76,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             $db->updateSetting('xvsv_clubes', json_encode($clubes_nuevos, JSON_UNESCAPED_UNICODE));
 
-            if ($img = procesar_imagen_segura('xvsv_hero_img_file', 'assets/img/banner', 'xvsv')) {
-                $db->updateSetting('xvsv_hero_img', $img);
+            $historico_xvsv_nuevo = [];
+            $hv_temp = is_array($_POST['xvsv_hist_temporada'] ?? null) ? $_POST['xvsv_hist_temporada'] : [];
+            $hv_camp = is_array($_POST['xvsv_hist_campeon'] ?? null) ? $_POST['xvsv_hist_campeon'] : [];
+            $hv_sub  = is_array($_POST['xvsv_hist_subcampeon'] ?? null) ? $_POST['xvsv_hist_subcampeon'] : [];
+            $hv_mvp  = is_array($_POST['xvsv_hist_mvp'] ?? null) ? $_POST['xvsv_hist_mvp'] : [];
+            for ($i = 0, $total = count($hv_temp); $i < $total; $i++) {
+                $temp_limpio = strip_tags(trim((string)$hv_temp[$i]));
+                if ($temp_limpio !== '') {
+                    $historico_xvsv_nuevo[] = [
+                        'temporada'  => $temp_limpio,
+                        'campeon'    => strip_tags(trim((string)($hv_camp[$i] ?? '-'))),
+                        'subcampeon' => strip_tags(trim((string)($hv_sub[$i] ?? '-'))),
+                        'mvp'        => strip_tags(trim((string)($hv_mvp[$i] ?? '-')))
+                    ];
+                }
             }
+            $db->updateSetting('xvsv_historico', json_encode($historico_xvsv_nuevo, JSON_UNESCAPED_UNICODE));
+
+            $archivos_a_borrar[] = reemplazar_imagen_setting($db, $settings_previos, 'xvsv_hero_img_file', 'xvsv_hero_img', 'assets/img/banner', 'xvsv');
         }
 
         elseif ($tab_activa === 'xvs_femenil') {
@@ -67,9 +104,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $db->updateSetting('xvsf_intro', recibir_post('xvsf_intro', true));
 
             $clubes_nuevos = [];
-            $nombres_club = $_POST['xvsf_club_nombre'] ?? [];
-            $estados_club = $_POST['xvsf_club_estado'] ?? [];
-            for ($i = 0; $i < count($nombres_club); $i++) {
+            $nombres_club = is_array($_POST['xvsf_club_nombre'] ?? null) ? $_POST['xvsf_club_nombre'] : [];
+            $estados_club = is_array($_POST['xvsf_club_estado'] ?? null) ? $_POST['xvsf_club_estado'] : [];
+            for ($i = 0, $total = count($nombres_club); $i < $total; $i++) {
                 $nombre_limpio = strip_tags(trim((string)$nombres_club[$i]));
                 $estado_limpio = strip_tags(trim((string)($estados_club[$i] ?? '')));
                 if ($nombre_limpio !== '') {
@@ -82,9 +119,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             $db->updateSetting('xvsf_clubes', json_encode($clubes_nuevos, JSON_UNESCAPED_UNICODE));
 
-            if ($img = procesar_imagen_segura('xvsf_hero_img_file', 'assets/img/banner', 'xvsf')) {
-                $db->updateSetting('xvsf_hero_img', $img);
+            $historico_xvsf_nuevo = [];
+            $hf_temp = is_array($_POST['xvsf_hist_temporada'] ?? null) ? $_POST['xvsf_hist_temporada'] : [];
+            $hf_camp = is_array($_POST['xvsf_hist_campeon'] ?? null) ? $_POST['xvsf_hist_campeon'] : [];
+            $hf_sub  = is_array($_POST['xvsf_hist_subcampeon'] ?? null) ? $_POST['xvsf_hist_subcampeon'] : [];
+            $hf_mvp  = is_array($_POST['xvsf_hist_mvp'] ?? null) ? $_POST['xvsf_hist_mvp'] : [];
+            for ($i = 0, $total = count($hf_temp); $i < $total; $i++) {
+                $temp_limpio = strip_tags(trim((string)$hf_temp[$i]));
+                if ($temp_limpio !== '') {
+                    $historico_xvsf_nuevo[] = [
+                        'temporada'  => $temp_limpio,
+                        'campeon'    => strip_tags(trim((string)($hf_camp[$i] ?? '-'))),
+                        'subcampeon' => strip_tags(trim((string)($hf_sub[$i] ?? '-'))),
+                        'mvp'        => strip_tags(trim((string)($hf_mvp[$i] ?? '-')))
+                    ];
+                }
             }
+            $db->updateSetting('xvsf_historico', json_encode($historico_xvsf_nuevo, JSON_UNESCAPED_UNICODE));
+
+            $archivos_a_borrar[] = reemplazar_imagen_setting($db, $settings_previos, 'xvsf_hero_img_file', 'xvsf_hero_img', 'assets/img/banner', 'xvsf');
         }
 
         elseif ($tab_activa === 'escolares') {
@@ -94,22 +147,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $db->updateSetting('esc_intro', recibir_post('esc_intro', true));
 
             $tarjetas_nuevas = [];
-            $titulos_post = $_POST['tarjeta_titulo'] ?? [];
-            $textos_post  = $_POST['tarjeta_texto'] ?? [];
-            for ($i = 0; $i < count($titulos_post); $i++) {
+            $titulos_post = is_array($_POST['tarjeta_titulo'] ?? null) ? $_POST['tarjeta_titulo'] : [];
+            $textos_post  = is_array($_POST['tarjeta_texto'] ?? null) ? $_POST['tarjeta_texto'] : [];
+            $enlaces_post = is_array($_POST['tarjeta_enlace'] ?? null) ? $_POST['tarjeta_enlace'] : [];
+            $botones_post = is_array($_POST['tarjeta_texto_enlace'] ?? null) ? $_POST['tarjeta_texto_enlace'] : [];
+
+            for ($i = 0, $total = count($titulos_post); $i < $total; $i++) {
                 $titulo_limpio = strip_tags(trim((string)$titulos_post[$i]));
                 if ($titulo_limpio !== '') {
+                    $enlace_limpio = validar_url_externa_opcional((string)($enlaces_post[$i] ?? ''), $titulo_limpio);
+                    $boton_limpio  = mb_substr(strip_tags(trim((string)($botones_post[$i] ?? ''))), 0, 40, 'UTF-8');
+
                     $tarjetas_nuevas[] = [
-                        'titulo' => $titulo_limpio,
-                        'texto'  => limpiar_html_seguro((string)($textos_post[$i] ?? ''))
+                        'titulo'       => $titulo_limpio,
+                        'texto'        => limpiar_html_seguro((string)($textos_post[$i] ?? '')),
+                        'enlace'       => $enlace_limpio,
+                        'texto_enlace' => $boton_limpio !== '' ? $boton_limpio : 'Ver más'
                     ];
                 }
             }
             $db->updateSetting('esc_tarjetas', json_encode($tarjetas_nuevas, JSON_UNESCAPED_UNICODE));
 
-            if ($img = procesar_imagen_segura('esc_hero_img_file', 'assets/img/banner', 'esc')) {
-                $db->updateSetting('esc_hero_img', $img);
-            }
+            $archivos_a_borrar[] = reemplazar_imagen_setting($db, $settings_previos, 'esc_hero_img_file', 'esc_hero_img', 'assets/img/banner', 'esc');
         }
 
         elseif ($tab_activa === 'gameon') {
@@ -120,25 +179,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $db->updateSetting('go_intro', recibir_post('go_intro', true));
 
             $variantes_nuevas = [];
-            $go_titulos = $_POST['go_tarjeta_titulo'] ?? [];
-            $go_iconos  = $_POST['go_tarjeta_icono'] ?? [];
-            $go_textos  = $_POST['go_tarjeta_texto'] ?? [];
-            for ($i = 0; $i < count($go_titulos); $i++) {
+            $go_titulos = is_array($_POST['go_tarjeta_titulo'] ?? null) ? $_POST['go_tarjeta_titulo'] : [];
+            $go_iconos  = is_array($_POST['go_tarjeta_icono'] ?? null) ? $_POST['go_tarjeta_icono'] : [];
+            $go_textos  = is_array($_POST['go_tarjeta_texto'] ?? null) ? $_POST['go_tarjeta_texto'] : [];
+            $go_enlaces = is_array($_POST['go_tarjeta_enlace'] ?? null) ? $_POST['go_tarjeta_enlace'] : [];
+            $go_botones = is_array($_POST['go_tarjeta_texto_enlace'] ?? null) ? $_POST['go_tarjeta_texto_enlace'] : [];
+
+            for ($i = 0, $total = count($go_titulos); $i < $total; $i++) {
                 $titulo_limpio = strip_tags(trim((string)$go_titulos[$i]));
                 $icono_limpio  = preg_replace('/[^a-zA-Z0-9\-]/', '', trim((string)($go_iconos[$i] ?? 'bi-trophy-fill')));
                 if ($titulo_limpio !== '') {
+                    $enlace_limpio = validar_url_externa_opcional((string)($go_enlaces[$i] ?? ''), $titulo_limpio);
+                    $boton_limpio  = mb_substr(strip_tags(trim((string)($go_botones[$i] ?? ''))), 0, 40, 'UTF-8');
+
                     $variantes_nuevas[] = [
-                        'titulo' => $titulo_limpio,
-                        'icono'  => $icono_limpio ?: 'bi-trophy-fill',
-                        'texto'  => limpiar_html_seguro((string)($go_textos[$i] ?? ''))
+                        'titulo'       => $titulo_limpio,
+                        'icono'        => $icono_limpio ?: 'bi-trophy-fill',
+                        'texto'        => limpiar_html_seguro((string)($go_textos[$i] ?? '')),
+                        'enlace'       => $enlace_limpio,
+                        'texto_enlace' => $boton_limpio !== '' ? $boton_limpio : 'Ver más'
                     ];
                 }
             }
             $db->updateSetting('go_tarjetas', json_encode($variantes_nuevas, JSON_UNESCAPED_UNICODE));
 
-            if ($img = procesar_imagen_segura('go_hero_img_file', 'assets/img/banner', 'gameon')) {
-                $db->updateSetting('go_hero_img', $img);
-            }
+            $archivos_a_borrar[] = reemplazar_imagen_setting($db, $settings_previos, 'go_hero_img_file', 'go_hero_img', 'assets/img/banner', 'gameon');
         }
 
         elseif ($tab_activa === 'rugby7s') {
@@ -149,28 +214,39 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $db->updateSetting('r7s_intro', recibir_post('r7s_intro', true));
 
             $tarjetas_r7s_nuevas = [];
-            $r7s_titulos = $_POST['r7s_tarjeta_titulo'] ?? [];
-            $r7s_iconos  = $_POST['r7s_tarjeta_icono'] ?? [];
-            $r7s_textos  = $_POST['r7s_tarjeta_texto'] ?? [];
-            for ($i = 0; $i < count($r7s_titulos); $i++) {
+            $r7s_titulos = is_array($_POST['r7s_tarjeta_titulo'] ?? null) ? $_POST['r7s_tarjeta_titulo'] : [];
+            $r7s_iconos  = is_array($_POST['r7s_tarjeta_icono'] ?? null) ? $_POST['r7s_tarjeta_icono'] : [];
+            $r7s_textos  = is_array($_POST['r7s_tarjeta_texto'] ?? null) ? $_POST['r7s_tarjeta_texto'] : [];
+            $r7s_enlaces = is_array($_POST['r7s_tarjeta_enlace'] ?? null) ? $_POST['r7s_tarjeta_enlace'] : [];
+            $r7s_botones = is_array($_POST['r7s_tarjeta_texto_enlace'] ?? null) ? $_POST['r7s_tarjeta_texto_enlace'] : [];
+
+            for ($i = 0, $total = count($r7s_titulos); $i < $total; $i++) {
                 $titulo_limpio = strip_tags(trim((string)$r7s_titulos[$i]));
                 $icono_limpio  = preg_replace('/[^a-zA-Z0-9\-]/', '', trim((string)($r7s_iconos[$i] ?? 'bi-trophy-fill')));
                 if ($titulo_limpio !== '') {
+                    $enlace_limpio = validar_url_externa_opcional((string)($r7s_enlaces[$i] ?? ''), $titulo_limpio);
+                    $boton_limpio  = mb_substr(strip_tags(trim((string)($r7s_botones[$i] ?? ''))), 0, 40, 'UTF-8');
+
                     $tarjetas_r7s_nuevas[] = [
-                        'titulo' => $titulo_limpio,
-                        'icono'  => $icono_limpio ?: 'bi-trophy-fill',
-                        'texto'  => limpiar_html_seguro((string)($r7s_textos[$i] ?? ''))
+                        'titulo'       => $titulo_limpio,
+                        'icono'        => $icono_limpio ?: 'bi-trophy-fill',
+                        'texto'        => limpiar_html_seguro((string)($r7s_textos[$i] ?? '')),
+                        'enlace'       => $enlace_limpio,
+                        'texto_enlace' => $boton_limpio !== '' ? $boton_limpio : 'Ver más'
                     ];
                 }
             }
             $db->updateSetting('r7s_tarjetas', json_encode($tarjetas_r7s_nuevas, JSON_UNESCAPED_UNICODE));
 
-            if ($img = procesar_imagen_segura('r7s_hero_img_file', 'assets/img/banner', 'r7s')) {
-                $db->updateSetting('r7s_hero_img', $img);
-            }
+            $archivos_a_borrar[] = reemplazar_imagen_setting($db, $settings_previos, 'r7s_hero_img_file', 'r7s_hero_img', 'assets/img/banner', 'r7s');
         }
 
         $db->commit();
+
+        foreach (array_filter($archivos_a_borrar) as $ruta_antigua) {
+            eliminar_archivo_imagen_seguro($ruta_antigua);
+        }
+
         $nombre_seccion = $nombres_pestanas[$tab_activa] ?? 'Competencias';
         $_SESSION['flash_mensaje'] = "Sección «{$nombre_seccion}» actualizada correctamente.";
         $_SESSION['flash_tipo'] = 'success';
@@ -193,6 +269,8 @@ try {
     $tarjetas_actuales = json_decode($settings['esc_tarjetas'] ?? '[]', true) ?: [];
     $clubes_xvsf       = json_decode($settings['xvsf_clubes'] ?? '[]', true) ?: [];
     $clubes_xvsv       = json_decode($settings['xvsv_clubes'] ?? '[]', true) ?: [];
+    $historico_xvsf    = json_decode($settings['xvsf_historico'] ?? ($settings['sptf_historico'] ?? '[]'), true) ?: [];
+    $historico_xvsv    = json_decode($settings['xvsv_historico'] ?? '[]', true) ?: [];
     $tarjetas_gameon   = json_decode($settings['go_tarjetas'] ?? '[]', true) ?: [];
     $tarjetas_r7s      = json_decode($settings['r7s_tarjetas'] ?? '[]', true) ?: [];
 } catch (Throwable $e) {
@@ -233,14 +311,16 @@ $iconos_competencias = [
 
         <div class="container-fluid p-4">
 
-            <?php if ($mensaje !== ''): ?>
-                <?php $clase_alerta = in_array($tipo_mensaje, ['success', 'danger', 'warning', 'info'], true) ? $tipo_mensaje : 'info'; ?>
-                <div class="alert alert-<?= $clase_alerta ?> alert-dismissible fade show shadow-sm d-flex align-items-center" role="alert">
-                    <i class="bi <?= $clase_alerta === 'success' ? 'bi-check-circle-fill' : 'bi-exclamation-triangle-fill' ?> me-2 fs-5"></i>
-                    <div><?= e($mensaje) ?></div>
-                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Cerrar"></button>
-                </div>
-            <?php endif; ?>
+            <div id="alertaExcelContainer">
+                <?php if ($mensaje !== ''): ?>
+                    <?php $clase_alerta = in_array($tipo_mensaje, ['success', 'danger', 'warning', 'info'], true) ? $tipo_mensaje : 'info'; ?>
+                    <div class="alert alert-<?= $clase_alerta ?> alert-dismissible fade show shadow-sm d-flex align-items-center" role="alert">
+                        <i class="bi <?= $clase_alerta === 'success' ? 'bi-check-circle-fill' : 'bi-exclamation-triangle-fill' ?> me-2 fs-5"></i>
+                        <div><?= e($mensaje) ?></div>
+                        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Cerrar"></button>
+                    </div>
+                <?php endif; ?>
+            </div>
 
             <h3 class="fw-bold mb-4" style="color: #bf2333;">Gestor Central de Competencias</h3>
 
@@ -288,6 +368,7 @@ $iconos_competencias = [
                                             <div class="mb-2"><img src="../<?= e($settings['xvsv_hero_img']) ?>" class="img-thumbnail" style="max-height: 100px;" alt="Banner XVs Varonil"></div>
                                         <?php endif; ?>
                                         <input type="file" name="xvsv_hero_img_file" class="form-control form-control-sm" accept="image/jpeg, image/png, image/webp">
+                                        <?= texto_ayuda_imagen('1920×1080 px') ?>
                                     </div>
                                 </div>
 
@@ -320,6 +401,48 @@ $iconos_competencias = [
                                         </div>
                                     </div>
                                     <?php endforeach; ?>
+                                </div>
+
+                                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4 border-bottom pb-2">
+                                    <h5 class="fw-bold text-dark mb-0"><i class="bi bi-trophy-fill text-warning me-2"></i>4. Histórico de Campeones</h5>
+                                    <div class="d-flex flex-wrap gap-2">
+                                        <button type="button" class="btn btn-sm btn-outline-secondary" onclick="descargarPlantillaExcel('varonil')" title="Descargar formato ejemplo para Excel">
+                                            <i class="bi bi-download me-1"></i> Plantilla Excel
+                                        </button>
+                                        <button type="button" class="btn btn-sm btn-success fw-bold" style="background-color: #116436; border-color: #116436;" onclick="abrirModalExcel('xvs_varonil', 'XVs Varonil')">
+                                            <i class="bi bi-file-earmark-excel-fill me-1"></i> Subir Excel (.xlsx / .csv)
+                                        </button>
+                                        <button type="button" class="btn btn-sm btn-outline-dark fw-bold" onclick="agregarHistoricoXvsV()">
+                                            <i class="bi bi-plus-lg me-1"></i> Añadir Registro
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div class="table-responsive bg-white rounded border shadow-sm mb-5">
+                                    <table class="table table-bordered align-middle mb-0">
+                                        <thead class="table-light small text-uppercase">
+                                            <tr>
+                                                <th style="min-width: 150px;">Temporada</th>
+                                                <th style="min-width: 200px;">Campeón (1er Lugar)</th>
+                                                <th style="min-width: 200px;">Subcampeón (2do Lugar)</th>
+                                                <th style="min-width: 200px;">Jugador Destacado (MVP)</th>
+                                                <th class="text-center" style="width: 60px;">Acción</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="historico-xvsv-container">
+                                            <?php foreach ($historico_xvsv as $hist): ?>
+                                            <tr class="historico-xvsv-row">
+                                                <td><input type="text" name="xvsv_hist_temporada[]" class="form-control form-control-sm fw-bold" value="<?= e($hist['temporada'] ?? '') ?>" required></td>
+                                                <td><input type="text" name="xvsv_hist_campeon[]" class="form-control form-control-sm" value="<?= e($hist['campeon'] ?? '') ?>" required></td>
+                                                <td><input type="text" name="xvsv_hist_subcampeon[]" class="form-control form-control-sm" value="<?= e($hist['subcampeon'] ?? '') ?>" required></td>
+                                                <td><input type="text" name="xvsv_hist_mvp[]" class="form-control form-control-sm" value="<?= e($hist['mvp'] ?? '') ?>" required></td>
+                                                <td class="text-center">
+                                                    <button type="button" class="btn btn-sm btn-outline-danger" onclick="this.closest('tr').remove()" title="Eliminar fila"><i class="bi bi-trash"></i></button>
+                                                </td>
+                                            </tr>
+                                            <?php endforeach; ?>
+                                        </tbody>
+                                    </table>
                                 </div>
 
                                 <div class="text-center mt-5 mb-3">
@@ -360,6 +483,7 @@ $iconos_competencias = [
                                             <div class="mb-2"><img src="../<?= e($settings['xvsf_hero_img']) ?>" class="img-thumbnail" style="max-height: 100px;" alt="Banner XVs Femenil"></div>
                                         <?php endif; ?>
                                         <input type="file" name="xvsf_hero_img_file" class="form-control form-control-sm" accept="image/jpeg, image/png, image/webp">
+                                        <?= texto_ayuda_imagen('1920×1080 px') ?>
                                     </div>
                                 </div>
 
@@ -392,6 +516,48 @@ $iconos_competencias = [
                                         </div>
                                     </div>
                                     <?php endforeach; ?>
+                                </div>
+
+                                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4 border-bottom pb-2">
+                                    <h5 class="fw-bold text-dark mb-0"><i class="bi bi-trophy-fill text-warning me-2"></i>4. Histórico de Campeonas</h5>
+                                    <div class="d-flex flex-wrap gap-2">
+                                        <button type="button" class="btn btn-sm btn-outline-secondary" onclick="descargarPlantillaExcel('femenil')" title="Descargar formato ejemplo para Excel">
+                                            <i class="bi bi-download me-1"></i> Plantilla Excel
+                                        </button>
+                                        <button type="button" class="btn btn-sm btn-success fw-bold" style="background-color: #116436; border-color: #116436;" onclick="abrirModalExcel('xvs_femenil', 'XVs Femenil')">
+                                            <i class="bi bi-file-earmark-excel-fill me-1"></i> Subir Excel (.xlsx / .csv)
+                                        </button>
+                                        <button type="button" class="btn btn-sm btn-outline-dark fw-bold" onclick="agregarHistoricoXvsF()">
+                                            <i class="bi bi-plus-lg me-1"></i> Añadir Registro
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div class="table-responsive bg-white rounded border shadow-sm mb-5">
+                                    <table class="table table-bordered align-middle mb-0">
+                                        <thead class="table-light small text-uppercase">
+                                            <tr>
+                                                <th style="min-width: 150px;">Temporada</th>
+                                                <th style="min-width: 200px;">Campeón (1er Lugar)</th>
+                                                <th style="min-width: 200px;">Subcampeón (2do Lugar)</th>
+                                                <th style="min-width: 200px;">Jugadora Destacada (MVP)</th>
+                                                <th class="text-center" style="width: 60px;">Acción</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="historico-xvsf-container">
+                                            <?php foreach ($historico_xvsf as $hist): ?>
+                                            <tr class="historico-xvsf-row">
+                                                <td><input type="text" name="xvsf_hist_temporada[]" class="form-control form-control-sm fw-bold" value="<?= e($hist['temporada'] ?? '') ?>" required></td>
+                                                <td><input type="text" name="xvsf_hist_campeon[]" class="form-control form-control-sm" value="<?= e($hist['campeon'] ?? '') ?>" required></td>
+                                                <td><input type="text" name="xvsf_hist_subcampeon[]" class="form-control form-control-sm" value="<?= e($hist['subcampeon'] ?? '') ?>" required></td>
+                                                <td><input type="text" name="xvsf_hist_mvp[]" class="form-control form-control-sm" value="<?= e($hist['mvp'] ?? '') ?>" required></td>
+                                                <td class="text-center">
+                                                    <button type="button" class="btn btn-sm btn-outline-danger" onclick="this.closest('tr').remove()" title="Eliminar fila"><i class="bi bi-trash"></i></button>
+                                                </td>
+                                            </tr>
+                                            <?php endforeach; ?>
+                                        </tbody>
+                                    </table>
                                 </div>
 
                                 <div class="text-center mt-5 mb-3">
@@ -432,6 +598,7 @@ $iconos_competencias = [
                                             <div class="mb-2"><img src="../<?= e($settings['esc_hero_img']) ?>" class="img-thumbnail" style="max-height: 100px;" alt="Banner Estudiantiles"></div>
                                         <?php endif; ?>
                                         <input type="file" name="esc_hero_img_file" class="form-control form-control-sm" accept="image/jpeg, image/png, image/webp">
+                                        <?= texto_ayuda_imagen('1920×1080 px') ?>
                                     </div>
                                 </div>
 
@@ -452,15 +619,25 @@ $iconos_competencias = [
                                     foreach ($tarjetas_actuales as $index => $t):
                                         $color = $colores[$index % count($colores)];
                                         $uniqueId = 'editor_tarjeta_' . $index;
+                                        $enlace_actual = $t['enlace'] ?? '';
+                                        $texto_btn_actual = $enlace_actual !== '' ? ($t['texto_enlace'] ?? 'Ver más') : ($t['texto_enlace'] ?? '');
                                     ?>
                                     <div class="col-lg-4 col-md-6 tarjeta-item">
-                                        <div class="bg-white p-3 border rounded shadow-sm h-100 position-relative border-top border-4 border-<?= $color ?>">
+                                        <div class="bg-white p-3 border rounded shadow-sm h-100 d-flex flex-column position-relative border-top border-4 border-<?= $color ?>">
                                             <button type="button" class="btn btn-sm btn-danger position-absolute top-0 end-0 m-2 shadow-sm" onclick="this.closest('.tarjeta-item').remove()" title="Eliminar tarjeta">
                                                 <i class="bi bi-trash"></i>
                                             </button>
                                             <label class="form-label fw-bold text-<?= $color ?> small text-uppercase">Tarjeta <?= $index + 1 ?></label>
                                             <input type="text" name="tarjeta_titulo[]" class="form-control fw-bold mb-2 text-center" value="<?= e($t['titulo']) ?>" placeholder="Título" required>
                                             <textarea name="tarjeta_texto[]" id="<?= $uniqueId ?>" class="form-control editor-dinamico" rows="6"><?= e($t['texto']) ?></textarea>
+
+                                            <div class="mt-3 pt-2 border-top">
+                                                <label class="form-label small fw-bold text-muted mb-1">
+                                                    <i class="bi bi-box-arrow-up-right me-1"></i>Enlace Externo (Opcional)
+                                                </label>
+                                                <input type="url" name="tarjeta_enlace[]" class="form-control form-control-sm mb-2" value="<?= e($enlace_actual) ?>" maxlength="500" placeholder="https://ejemplo.com (Vacío = sin link)">
+                                                <input type="text" name="tarjeta_texto_enlace[]" class="form-control form-control-sm" value="<?= e($texto_btn_actual) ?>" maxlength="40" placeholder="Texto inferior (Por defecto: Ver más)">
+                                            </div>
                                         </div>
                                     </div>
                                     <?php endforeach; ?>
@@ -504,6 +681,7 @@ $iconos_competencias = [
                                             <div class="mb-2"><img src="../<?= e($settings['go_hero_img']) ?>" class="img-thumbnail" style="max-height: 100px;" alt="Banner Game On"></div>
                                         <?php endif; ?>
                                         <input type="file" name="go_hero_img_file" class="form-control form-control-sm" accept="image/jpeg, image/png, image/webp">
+                                        <?= texto_ayuda_imagen('1920×1080 px') ?>
                                     </div>
                                 </div>
 
@@ -528,9 +706,11 @@ $iconos_competencias = [
                                     foreach ($tarjetas_gameon as $index => $t):
                                         $color = $colores_go[$index % count($colores_go)];
                                         $uniqueId = 'editor_go_' . $index;
+                                        $enlace_actual = $t['enlace'] ?? '';
+                                        $texto_btn_actual = $enlace_actual !== '' ? ($t['texto_enlace'] ?? 'Ver más') : ($t['texto_enlace'] ?? '');
                                     ?>
                                     <div class="col-lg-4 col-md-6 tarjeta-go-item">
-                                        <div class="bg-white p-3 border rounded shadow-sm h-100 position-relative border-top border-4 border-<?= $color ?>">
+                                        <div class="bg-white p-3 border rounded shadow-sm h-100 d-flex flex-column position-relative border-top border-4 border-<?= $color ?>">
                                             <button type="button" class="btn btn-sm btn-danger position-absolute top-0 end-0 m-2 shadow-sm" onclick="this.closest('.tarjeta-go-item').remove()" title="Eliminar variante">
                                                 <i class="bi bi-trash"></i>
                                             </button>
@@ -542,6 +722,14 @@ $iconos_competencias = [
                                                 <?php endforeach; ?>
                                             </select>
                                             <textarea name="go_tarjeta_texto[]" id="<?= $uniqueId ?>" class="form-control editor-dinamico" rows="6"><?= e($t['texto']) ?></textarea>
+
+                                            <div class="mt-3 pt-2 border-top">
+                                                <label class="form-label small fw-bold text-muted mb-1">
+                                                    <i class="bi bi-box-arrow-up-right me-1"></i>Enlace Externo (Opcional)
+                                                </label>
+                                                <input type="url" name="go_tarjeta_enlace[]" class="form-control form-control-sm mb-2" value="<?= e($enlace_actual) ?>" maxlength="500" placeholder="https://ejemplo.com (Vacío = sin link)">
+                                                <input type="text" name="go_tarjeta_texto_enlace[]" class="form-control form-control-sm" value="<?= e($texto_btn_actual) ?>" maxlength="40" placeholder="Texto inferior (Por defecto: Ver más)">
+                                            </div>
                                         </div>
                                     </div>
                                     <?php endforeach; ?>
@@ -585,6 +773,7 @@ $iconos_competencias = [
                                             <div class="mb-2"><img src="../<?= e($settings['r7s_hero_img']) ?>" class="img-thumbnail" style="max-height: 100px;" alt="Banner Rugby 7s"></div>
                                         <?php endif; ?>
                                         <input type="file" name="r7s_hero_img_file" class="form-control form-control-sm" accept="image/jpeg, image/png, image/webp">
+                                        <?= texto_ayuda_imagen('1920×1080 px') ?>
                                     </div>
                                 </div>
 
@@ -609,9 +798,11 @@ $iconos_competencias = [
                                     foreach ($tarjetas_r7s as $index => $t):
                                         $color = $colores_r7s[$index % count($colores_r7s)];
                                         $uniqueId = 'editor_r7s_' . $index;
+                                        $enlace_actual = $t['enlace'] ?? '';
+                                        $texto_btn_actual = $enlace_actual !== '' ? ($t['texto_enlace'] ?? 'Ver más') : ($t['texto_enlace'] ?? '');
                                     ?>
                                     <div class="col-lg-4 col-md-6 tarjeta-r7s-item">
-                                        <div class="bg-white p-3 border rounded shadow-sm h-100 position-relative border-top border-4 border-<?= $color ?>">
+                                        <div class="bg-white p-3 border rounded shadow-sm h-100 d-flex flex-column position-relative border-top border-4 border-<?= $color ?>">
                                             <button type="button" class="btn btn-sm btn-danger position-absolute top-0 end-0 m-2 shadow-sm" onclick="this.closest('.tarjeta-r7s-item').remove()" title="Eliminar tarjeta">
                                                 <i class="bi bi-trash"></i>
                                             </button>
@@ -623,6 +814,14 @@ $iconos_competencias = [
                                                 <?php endforeach; ?>
                                             </select>
                                             <textarea name="r7s_tarjeta_texto[]" id="<?= $uniqueId ?>" class="form-control editor-dinamico" rows="6"><?= e($t['texto']) ?></textarea>
+
+                                            <div class="mt-3 pt-2 border-top">
+                                                <label class="form-label small fw-bold text-muted mb-1">
+                                                    <i class="bi bi-box-arrow-up-right me-1"></i>Enlace Externo (Opcional)
+                                                </label>
+                                                <input type="url" name="r7s_tarjeta_enlace[]" class="form-control form-control-sm mb-2" value="<?= e($enlace_actual) ?>" maxlength="500" placeholder="https://ejemplo.com (Vacío = sin link)">
+                                                <input type="text" name="r7s_tarjeta_texto_enlace[]" class="form-control form-control-sm" value="<?= e($texto_btn_actual) ?>" maxlength="40" placeholder="Texto inferior (Por defecto: Ver más)">
+                                            </div>
                                         </div>
                                     </div>
                                     <?php endforeach; ?>
@@ -644,7 +843,69 @@ $iconos_competencias = [
     </div>
 </div>
 
-<!-- <script>if(!window.bootstrap){document.write('<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"><\/script>');}</script> -->
+<!-- MODAL BOOTSTRAP 5.3 PARA SUBIR EXCEL (.XLSX / .CSV) -->
+<div class="modal fade" id="modalImportarExcel" tabindex="-1" aria-labelledby="modalExcelLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg">
+            <div class="modal-header border-bottom-0 pb-0">
+                <h5 class="modal-title fw-bold text-dark" id="modalExcelLabel">
+                    <i class="bi bi-file-earmark-excel-fill text-success me-2"></i>Importar Histórico (<span id="lblSeccionExcel">XVs</span>)
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <form id="formImportarExcel" data-no-resilience="true">
+                <?= csrf_campo() ?>
+                <input type="hidden" name="seccion_destino" id="inputSeccionExcel" value="xvs_varonil">
+
+                <div class="modal-body">
+                    <div class="alert alert-light border small text-muted mb-3">
+                        <strong class="text-dark d-block mb-1"><i class="bi bi-info-circle me-1"></i>Columnas esperadas en la Hoja 1:</strong>
+                        <code>Temporada</code> | <code>Campeón</code> | <code>Subcampeón</code> | <code>MVP</code>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-bold text-dark" for="archivoExcelInput">Selecciona tu archivo (.xlsx o .csv)</label>
+                        <input type="file" class="form-control" name="archivo_excel" id="archivoExcelInput" accept=".xlsx,.csv" required>
+                        <div class="form-text">Tamaño máximo permitido: 2 MB.</div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-bold text-dark d-block">Modo de carga</label>
+                        <div class="form-check">
+                            <input class="form-check-input" type="radio" name="modo_importacion" id="modoReemplazar" value="reemplazar" checked>
+                            <label class="form-check-label small" for="modoReemplazar">
+                                <strong>Reemplazar tabla actual</strong> con los datos del Excel
+                            </label>
+                        </div>
+                        <div class="form-check mt-1">
+                            <input class="form-check-input" type="radio" name="modo_importacion" id="modoAgregar" value="agregar">
+                            <label class="form-check-label small" for="modoAgregar">
+                                <strong>Añadir al final</strong> conservando los registros existentes
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="form-check form-switch bg-light p-2 ps-5 rounded border">
+                        <input class="form-check-input" type="checkbox" name="guardar_directo" id="switchGuardarDirecto" value="1" checked>
+                        <label class="form-check-label small fw-semibold text-dark" for="switchGuardarDirecto">
+                            Guardar cambios inmediatamente en el portal público
+                        </label>
+                    </div>
+
+                    <div id="errorModalExcel" class="alert alert-danger small py-2 mt-3 mb-0 d-none"></div>
+                </div>
+
+                <div class="modal-footer border-top-0 pt-0">
+                    <button type="button" class="btn btn-light border" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-success fw-bold" id="btnProcesarExcel" style="background-color: #116436; border-color: #116436;">
+                        <i class="bi bi-cloud-arrow-up-fill me-1"></i> Procesar Excel
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
 <script>
     const opcionesIconosHtml = `
         <option value="bi-trophy-fill">Trofeo / Torneo</option>
@@ -665,6 +926,7 @@ $iconos_competencias = [
             selector: selector,
             height: 220,
             menubar: false,
+            entity_encoding: 'raw',
             plugins: 'lists link',
             toolbar: 'bold italic | alignleft aligncenter alignright | bullist numlist | removeformat',
             branding: false,
@@ -678,19 +940,171 @@ $iconos_competencias = [
         iniciarEditor('.editor-dinamico');
     });
 
+    function crearFilaHistoricoDOM(prefijo, datos = {}) {
+        const tr = document.createElement('tr');
+        tr.className = `historico-${prefijo}-row`;
+        tr.innerHTML = `
+            <td><input type="text" name="${prefijo}_hist_temporada[]" class="form-control form-control-sm fw-bold inp-temp" placeholder="Ej. 2025 - 2026" required></td>
+            <td><input type="text" name="${prefijo}_hist_campeon[]" class="form-control form-control-sm inp-camp" placeholder="Equipo Campeón" required></td>
+            <td><input type="text" name="${prefijo}_hist_subcampeon[]" class="form-control form-control-sm inp-sub" placeholder="Subcampeón" required></td>
+            <td><input type="text" name="${prefijo}_hist_mvp[]" class="form-control form-control-sm inp-mvp" placeholder="Nombre MVP" required></td>
+            <td class="text-center">
+                <button type="button" class="btn btn-sm btn-outline-danger" onclick="this.closest('tr').remove()" title="Eliminar fila"><i class="bi bi-trash"></i></button>
+            </td>
+        `;
+        tr.querySelector('.inp-temp').value = datos.temporada || '';
+        tr.querySelector('.inp-camp').value = datos.campeon || '';
+        tr.querySelector('.inp-sub').value  = datos.subcampeon || '';
+        tr.querySelector('.inp-mvp').value  = datos.mvp || '';
+        return tr;
+    }
+
+    function agregarHistoricoXvsV(datos = {}) {
+        document.getElementById('historico-xvsv-container').appendChild(crearFilaHistoricoDOM('xvsv', datos));
+    }
+
+    function agregarHistoricoXvsF(datos = {}) {
+        document.getElementById('historico-xvsf-container').appendChild(crearFilaHistoricoDOM('xvsf', datos));
+    }
+
+    function descargarPlantillaExcel(rama) {
+        const colMvp = (rama === 'femenil') ? 'Jugadora Destacada (MVP)' : 'Jugador Destacado (MVP)';
+        const ejCamp = (rama === 'femenil') ? 'Pumas UNAM' : 'Black Thunder RC';
+        const ejSub  = (rama === 'femenil') ? 'Black Thunder RC' : 'Wallabies RC';
+        const ejMvp  = (rama === 'femenil') ? 'Isabela González' : 'Mauricio Ríos';
+
+        const contenidoCsv = `\uFEFFTemporada,Campeón (1er Lugar),Subcampeón (2do Lugar),${colMvp}\r\n2024 - 2025,${ejCamp},${ejSub},${ejMvp}\r\n`;
+        const blob = new Blob([contenidoCsv], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `plantilla_historico_xvs_${rama}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+    }
+
+    function abrirModalExcel(seccion, etiqueta) {
+        document.getElementById('inputSeccionExcel').value = seccion;
+        document.getElementById('lblSeccionExcel').textContent = etiqueta;
+        document.getElementById('archivoExcelInput').value = '';
+        const errBox = document.getElementById('errorModalExcel');
+        errBox.classList.add('d-none');
+        errBox.textContent = '';
+
+        const modalEl = document.getElementById('modalImportarExcel');
+        if (window.bootstrap && bootstrap.Modal) {
+            bootstrap.Modal.getOrCreateInstance(modalEl).show();
+        }
+    }
+
+    document.getElementById('formImportarExcel').addEventListener('submit', async function (e) {
+        e.preventDefault();
+        const fileInput = document.getElementById('archivoExcelInput');
+        const errBox = document.getElementById('errorModalExcel');
+        const btnSubmit = document.getElementById('btnProcesarExcel');
+        errBox.classList.add('d-none');
+
+        if (!fileInput.files || fileInput.files.length === 0) return;
+        if (fileInput.files[0].size > 2 * 1024 * 1024) {
+            errBox.textContent = 'El archivo supera los 2 MB permitidos.';
+            errBox.classList.remove('d-none');
+            return;
+        }
+
+        const textoOriginal = btnSubmit.innerHTML;
+        btnSubmit.disabled = true;
+        btnSubmit.innerHTML = '<span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>Procesando...';
+
+        try {
+            const formData = new FormData(this);
+            if (!document.getElementById('switchGuardarDirecto').checked) {
+                formData.set('guardar_directo', '0');
+            }
+
+            const resp = await fetch('procesar_excel_historico.php', {
+                method: 'POST',
+                headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                body: formData,
+                credentials: 'same-origin'
+            });
+
+            if (resp.status === 404) {
+                errBox.textContent = 'No se encontró admin/procesar_excel_historico.php en el servidor (Error 404).';
+                errBox.classList.remove('d-none');
+                return;
+            }
+
+            const rawText = await resp.text();
+            let data = null;
+            try {
+                data = JSON.parse(rawText);
+            } catch (parseErr) {
+                errBox.textContent = 'El servidor devolvió una respuesta inesperada al leer el archivo.';
+                errBox.classList.remove('d-none');
+                return;
+            }
+
+            if (!resp.ok || !data.ok) {
+                errBox.textContent = data.message || 'No se pudo procesar el archivo Excel.';
+                errBox.classList.remove('d-none');
+                return;
+            }
+
+            const seccion = document.getElementById('inputSeccionExcel').value;
+            const prefijo = (seccion === 'xvs_femenil') ? 'xvsf' : 'xvsv';
+            const tbody = document.getElementById(`historico-${prefijo}-container`);
+
+            tbody.replaceChildren();
+            data.registros.forEach(reg => {
+                tbody.appendChild(crearFilaHistoricoDOM(prefijo, reg));
+            });
+
+            const modalEl = document.getElementById('modalImportarExcel');
+            if (window.bootstrap && bootstrap.Modal) {
+                bootstrap.Modal.getInstance(modalEl)?.hide();
+            }
+
+            const alertaWrap = document.getElementById('alertaExcelContainer');
+            alertaWrap.innerHTML = `
+                <div class="alert alert-success alert-dismissible fade show shadow-sm d-flex align-items-center" role="alert">
+                    <i class="bi bi-check-circle-fill me-2 fs-5"></i>
+                    <div class="msg-excel-ok"></div>
+                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Cerrar"></button>
+                </div>
+            `;
+            alertaWrap.querySelector('.msg-excel-ok').textContent = data.message;
+
+        } catch (err) {
+            errBox.textContent = 'No fue posible conectar con el servidor.';
+            errBox.classList.remove('d-none');
+        } finally {
+            btnSubmit.disabled = false;
+            btnSubmit.innerHTML = textoOriginal;
+        }
+    });
+
     function agregarTarjeta() {
         const container = document.getElementById('tarjetas-container');
         const uniqueId = 'editor_nuevo_' + Date.now();
         const num = container.querySelectorAll('.tarjeta-item').length + 1;
         const cardHtml = `
             <div class="col-lg-4 col-md-6 tarjeta-item">
-                <div class="bg-white p-3 border rounded shadow-sm h-100 position-relative border-top border-4 border-info">
+                <div class="bg-white p-3 border rounded shadow-sm h-100 d-flex flex-column position-relative border-top border-4 border-info">
                     <button type="button" class="btn btn-sm btn-danger position-absolute top-0 end-0 m-2 shadow-sm" onclick="this.closest('.tarjeta-item').remove()" title="Eliminar tarjeta">
                         <i class="bi bi-trash"></i>
                     </button>
                     <label class="form-label fw-bold text-info small text-uppercase">Nueva Tarjeta ${num}</label>
                     <input type="text" name="tarjeta_titulo[]" class="form-control fw-bold mb-2 text-center" placeholder="Título de la tarjeta" required>
                     <textarea name="tarjeta_texto[]" id="${uniqueId}" class="form-control" rows="6"></textarea>
+                    <div class="mt-3 pt-2 border-top">
+                        <label class="form-label small fw-bold text-info mb-1">
+                            <i class="bi bi-box-arrow-up-right me-1"></i>Enlace Externo (Opcional)
+                        </label>
+                        <input type="url" name="tarjeta_enlace[]" class="form-control form-control-sm mb-2" maxlength="500" placeholder="https://ejemplo.com (Vacío = sin link)">
+                        <input type="text" name="tarjeta_texto_enlace[]" class="form-control form-control-sm" maxlength="40" placeholder="Texto inferior (Por defecto: Ver más)">
+                    </div>
                 </div>
             </div>
         `;
@@ -704,7 +1118,7 @@ $iconos_competencias = [
         const num = container.querySelectorAll('.tarjeta-go-item').length + 1;
         const cardHtml = `
             <div class="col-lg-4 col-md-6 tarjeta-go-item">
-                <div class="bg-white p-3 border rounded shadow-sm h-100 position-relative border-top border-4 border-info">
+                <div class="bg-white p-3 border rounded shadow-sm h-100 d-flex flex-column position-relative border-top border-4 border-info">
                     <button type="button" class="btn btn-sm btn-danger position-absolute top-0 end-0 m-2 shadow-sm" onclick="this.closest('.tarjeta-go-item').remove()" title="Eliminar variante">
                         <i class="bi bi-trash"></i>
                     </button>
@@ -712,6 +1126,13 @@ $iconos_competencias = [
                     <input type="text" name="go_tarjeta_titulo[]" class="form-control fw-bold mb-2 text-center" placeholder="Título de la variante" required>
                     <select name="go_tarjeta_icono[]" class="form-select form-select-sm mb-2">${opcionesIconosHtml}</select>
                     <textarea name="go_tarjeta_texto[]" id="${uniqueId}" class="form-control" rows="6"></textarea>
+                    <div class="mt-3 pt-2 border-top">
+                        <label class="form-label small fw-bold text-info mb-1">
+                            <i class="bi bi-box-arrow-up-right me-1"></i>Enlace Externo (Opcional)
+                        </label>
+                        <input type="url" name="go_tarjeta_enlace[]" class="form-control form-control-sm mb-2" maxlength="500" placeholder="https://ejemplo.com (Vacío = sin link)">
+                        <input type="text" name="go_tarjeta_texto_enlace[]" class="form-control form-control-sm" maxlength="40" placeholder="Texto inferior (Por defecto: Ver más)">
+                    </div>
                 </div>
             </div>
         `;
@@ -725,7 +1146,7 @@ $iconos_competencias = [
         const num = container.querySelectorAll('.tarjeta-r7s-item').length + 1;
         const cardHtml = `
             <div class="col-lg-4 col-md-6 tarjeta-r7s-item">
-                <div class="bg-white p-3 border rounded shadow-sm h-100 position-relative border-top border-4 border-info">
+                <div class="bg-white p-3 border rounded shadow-sm h-100 d-flex flex-column position-relative border-top border-4 border-info">
                     <button type="button" class="btn btn-sm btn-danger position-absolute top-0 end-0 m-2 shadow-sm" onclick="this.closest('.tarjeta-r7s-item').remove()" title="Eliminar tarjeta">
                         <i class="bi bi-trash"></i>
                     </button>
@@ -733,6 +1154,13 @@ $iconos_competencias = [
                     <input type="text" name="r7s_tarjeta_titulo[]" class="form-control fw-bold mb-2 text-center" placeholder="Título de la tarjeta" required>
                     <select name="r7s_tarjeta_icono[]" class="form-select form-select-sm mb-2">${opcionesIconosHtml}</select>
                     <textarea name="r7s_tarjeta_texto[]" id="${uniqueId}" class="form-control" rows="6"></textarea>
+                    <div class="mt-3 pt-2 border-top">
+                        <label class="form-label small fw-bold text-info mb-1">
+                            <i class="bi bi-box-arrow-up-right me-1"></i>Enlace Externo (Opcional)
+                        </label>
+                        <input type="url" name="r7s_tarjeta_enlace[]" class="form-control form-control-sm mb-2" maxlength="500" placeholder="https://ejemplo.com (Vacío = sin link)">
+                        <input type="text" name="r7s_tarjeta_texto_enlace[]" class="form-control form-control-sm" maxlength="40" placeholder="Texto inferior (Por defecto: Ver más)">
+                    </div>
                 </div>
             </div>
         `;
@@ -783,6 +1211,16 @@ $iconos_competencias = [
         `;
         container.insertAdjacentHTML('beforeend', clubHtml);
     }
+    // Normaliza "www.dominio.com" a "https://www.dominio.com" antes de checkValidity()
+    document.addEventListener('focusout', function (e) {
+        const inp = e.target;
+        if (inp && inp.tagName === 'INPUT' && inp.type === 'url') {
+            const val = inp.value.trim();
+            if (/^www\.[a-z0-9\-]+\.[a-z]{2,}/i.test(val)) {
+                inp.value = 'https://' + val;
+            }
+        }
+    });
 </script>
 </body>
 </html>

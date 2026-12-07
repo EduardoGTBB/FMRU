@@ -38,7 +38,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $titulo_post    = recibir_post('titulo');
     $subtitulo_post = recibir_post('subtitulo');
     $orden_post     = max(1, (int)($_POST['orden'] ?? 1));
-    $activo_post    = isset($_POST['activo']) ? 1 : 0;
+    // $activo_post    = isset($_POST['activo']) ? 1 : 0;
+    $activo_post = (isset($_POST['activo']) && (string)$_POST['activo'] !== '0') ? 1 : 0;
     $imagen_final   = $imagen_url_actual;
 
     if (!validar_csrf()) {
@@ -55,6 +56,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             } elseif (!$id) {
                 throw new RuntimeException('Debes seleccionar una imagen para el nuevo banner.');
             }
+
+            
+            $imagen_anterior = $imagen_url_actual;
 
             $db->beginTransaction();
 
@@ -84,6 +88,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             $db->commit();
+
+            if ($id && $nueva_img !== null && $imagen_anterior !== '' && $imagen_anterior !== $imagen_final) {eliminar_archivo_imagen_seguro($imagen_anterior);}
+
             $tipo_mensaje = 'success';
             $titulo = $titulo_post;
             $subtitulo = $subtitulo_post;
@@ -167,9 +174,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                     <div class="form-text">Si cambias el número, los demás se reordenarán.</div>
                                 </div>
                                 <div class="col-md-6 d-flex align-items-end">
-                                    <div class="form-check form-switch mb-2">
-                                        <input class="form-check-input" type="checkbox" name="activo" id="activoSwitch" <?= $activo ? 'checked' : '' ?>>
+                                    <!-- <div class="form-check form-switch mb-2">
+                                        <input class="form-check-input" type="checkbox" name="activo" id="activoSwitch" ?= $activo ? 'checked' : '' ?>>
                                         <label class="form-check-label fw-bold text-dark" for="activoSwitch">Publicar (Activo)</label>
+                                    </div> -->
+
+                                    <div class="form-check form-switch mb-2">
+                                        <input class="form-check-input" type="checkbox" role="switch" name="activo" id="activoSwitch" value="1" <?= ((int)$activo === 1) ? 'checked' : '' ?>>
+                                        <label class="form-check-label fw-bold text-dark" for="activoSwitch">Publicar</label>
                                     </div>
                                 </div>
                             </div>
@@ -187,10 +199,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                 <?php endif; ?>
 
                                 <input class="form-control" type="file" name="imagen" id="imagenFile" accept="image/jpeg, image/png, image/webp" <?= !$id ? 'required' : '' ?>>
-                                <div class="form-text">
-                                    <span class="text-danger fw-bold"><?= $id ? 'Sube una nueva imagen solo si deseas reemplazar la actual.' : 'Requerido.' ?></span>
+                                <!-- <div class="form-text">
+                                    <span class="text-danger fw-bold"><= $id ? 'Sube una nueva imagen solo si deseas reemplazar la actual.' : 'Requerido.' ?></span>
                                     Formatos: JPG, PNG, WEBP. Max: 2MB. Dimensiones recomendadas: 1920x1080 px.
-                                </div>
+                                </div> -->
+                                <?= texto_ayuda_imagen('1920×1080 px', !$id) ?>
                             </div>
 
                             <div class="d-grid gap-2 mt-4">

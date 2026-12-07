@@ -1,26 +1,33 @@
 <?php
 // admin/logout.php
+require_once __DIR__ . '/config/seguridad.php';
+iniciar_sesion_segura();
 
-// 1. Inicializar la sesión para poder destruirla
-session_start();
+// 1. Vaciar todas las variables de sesión en memoria
+$_SESSION = [];
 
-// 2. Vaciar todas las variables de sesión actuales
-$_SESSION = array();
-
-// 3. Destruir la cookie de sesión en el navegador del usuario (OWASP)
-// Esto asegura que el ID de sesión anterior no pueda ser reutilizado
-if (ini_get("session.use_cookies")) {
+// 2. Expirar la cookie de sesión en el navegador (OWASP Session Management)
+if (ini_get('session.use_cookies')) {
     $params = session_get_cookie_params();
-    setcookie(session_name(), '', time() - 42000,
-        $params["path"], $params["domain"],
-        $params["secure"], $params["httponly"]
+    setcookie(
+        session_name(),
+        '',
+        [
+            'expires'  => time() - 42000,
+            'path'     => $params['path'],
+            'domain'   => $params['domain'],
+            'secure'   => $params['secure'],
+            'httponly' => $params['httponly'],
+            'samesite' => $params['samesite'] ?: 'Lax'
+        ]
     );
 }
 
-// 4. Destruir la sesión físicamente en el servidor
+// 3. Destruir sesión en servidor y limpiar caché de almacenamiento del sitio
 session_destroy();
+if (!headers_sent()) {
+    header('Clear-Site-Data: "cache", "storage"');
+}
 
-// 5. Redirigir a la página principal pública (saliendo de la carpeta admin)
-header("Location: ../index.php");
+header('Location: index.php');
 exit;
-?>
