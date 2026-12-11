@@ -18,8 +18,6 @@
         'tarjeta_titulo[]': 'agregarTarjeta',
         'go_tarjeta_titulo[]': 'agregarTarjetaGameOn',
         'r7s_tarjeta_titulo[]': 'agregarTarjetaR7s',
-        'sptf_equipo_nombre[]': 'agregarEquipoSptF',
-        'sptv_equipo_nombre[]': 'agregarEquipoSptV',
         'sptf_staff_rol[]': 'agregarStaffSptF',
         'sptv_staff_rol[]': 'agregarStaffSptV',
         'precio_nombre[]': 'agregarPrecio',
@@ -31,6 +29,8 @@
         'hist_pres_nombre[]': 'agregarPresidenteHistoria',
         'dir_miembro_persona[]': 'agregarMiembroDirectiva',
         'dir_asamblea_nombre[]': 'agregarAsambleaDirectiva',
+        'go_hist_temporada[]': 'agregarHistoricoGameOn',
+        'r7s_hist_temporada[]': 'agregarHistoricoR7s',
     };
 
     const formulariosMonitoreados = [];

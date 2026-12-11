@@ -15,12 +15,15 @@ if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) {
         'gestor_contenidos.php',
         'ver_banners.php',
         'banner_form.php',
+        'editar_calendario.php',
         'ver_sponsors.php',
         'sponsor_form.php',
         'ver_documentos.php',
         'documento_form.php',
         'ver_usuarios.php',
-        'usuario_form.php'
+        'usuario_form.php',
+        'ver_clubes.php',
+        'club_form.php'
     ];
     $requiere_tinymce = !in_array($pagina_actual, $paginas_sin_tinymce, true);
 ?>
@@ -66,6 +69,13 @@ if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) {
             </a>
         </li>
 
+        <li class="nav-item">
+            <?php $nav_activo = ($pagina_actual === 'editar_calendario.php'); ?>
+            <a class="nav-link <?= $nav_activo ? 'active' : '' ?>" href="editar_calendario.php" <?= $nav_activo ? 'aria-current="page"' : '' ?>>
+                <i class="bi bi-calendar2-week" aria-hidden="true"></i> Calendario Inicio
+            </a>
+        </li>
+
          <li class="nav-item">
             <?php $nav_activo = ($pagina_actual === 'editar_institucional.php'); ?>
             <a class="nav-link <?= $nav_activo ? 'active' : '' ?>" href="editar_institucional.php" <?= $nav_activo ? 'aria-current="page"' : '' ?>>
@@ -98,6 +108,13 @@ if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) {
             <?php $nav_activo = ($pagina_actual === 'editar_competencias.php'); ?>
             <a class="nav-link <?= $nav_activo ? 'active' : '' ?>" href="editar_competencias.php" <?= $nav_activo ? 'aria-current="page"' : '' ?>>
                 <i class="bi bi-trophy" aria-hidden="true"></i> Competencias
+            </a>
+        </li>
+
+        <li class="nav-item">
+            <?php $nav_activo = in_array($pagina_actual, ['ver_clubes.php', 'club_form.php'], true); ?>
+            <a class="nav-link <?= $nav_activo ? 'active' : '' ?>" href="ver_clubes.php" <?= $nav_activo ? 'aria-current="page"' : '' ?>>
+                <i class="bi bi-diagram-3-fill" aria-hidden="true"></i> Clubes
             </a>
         </li>
 

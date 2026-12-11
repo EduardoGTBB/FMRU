@@ -594,11 +594,10 @@ if (!function_exists('eliminar_archivo_imagen_seguro')) {
         }
 
         // OWASP: Permitir únicamente subdirectorios multimedia y extensiones de imagen válidas
-        if (preg_match('#^assets/img/(banner|noticias|sponsors)/[a-zA-Z0-9_\-\.]+\.(jpg|jpeg|png|webp|svg)$#i', $ruta) !== 1) {
+        if (preg_match('#^assets/img/(banner|noticias|sponsors|clubes)/[a-zA-Z0-9_\-\.]+\.(jpg|jpeg|png|webp|svg)$#i', $ruta) !== 1) {
             return false;
         }
 
-        // Proteger imágenes base compartidas por múltiples plantillas del portal
         $archivos_protegidos = [
             'Mesa-de-trabajo-25.png',
             'Emblema_verde.png'
@@ -643,5 +642,55 @@ if (!function_exists('reemplazar_imagen_setting')) {
         $db->updateSetting($setting_key, $nueva_ruta);
 
         return ($ruta_anterior !== '' && $ruta_anterior !== $nueva_ruta) ? $ruta_anterior : null;
+    }
+}
+
+//prueba
+
+/**
+ * Lista blanca estricta OWASP para URLs de iframes de SportsPlus (exclusivo https://fmru.playsports.plus).
+ */
+if (!function_exists('validar_url_sportsplus_opcional')) {
+    function validar_url_sportsplus_opcional(string $url_raw, string $nombre_campo = 'SportsPlus'): string {
+        $url = preg_replace('/[\x00-\x1F\x7F]+/', '', trim($url_raw)) ?? '';
+        if ($url === '') {
+            return '';
+        }
+
+        // Si pegan "fmru.playsports.plus/standings", anteponer https:// automáticamente
+        if (preg_match('/^fmru\.playsports\.plus(\/|$)/i', $url) === 1) {
+            $url = 'https://' . $url;
+        }
+
+        $url = str_replace(' ', '%20', $url);
+        if (strlen($url) > 500) {
+            throw new RuntimeException("La URL de {$nombre_campo} excede la longitud máxima permitida (500 caracteres).");
+        }
+
+        $partes = parse_url($url);
+        if (!is_array($partes) || isset($partes['user']) || isset($partes['pass'])) {
+            throw new RuntimeException("La URL de {$nombre_campo} no tiene un formato válido.");
+        }
+
+        $esquema = strtolower((string)($partes['scheme'] ?? ''));
+        $host    = strtolower((string)($partes['host'] ?? ''));
+        $path    = (string)($partes['path'] ?? '/');
+        $query   = (string)($partes['query'] ?? '');
+        $frag    = (string)($partes['fragment'] ?? '');
+
+        if ($esquema !== 'https' || $host !== 'fmru.playsports.plus' || filter_var($url, FILTER_VALIDATE_URL) === false) {
+            throw new RuntimeException("Por seguridad, el campo «{$nombre_campo}» solo acepta enlaces oficiales de https://fmru.playsports.plus.");
+        }
+
+        if (
+            str_contains($path, '..') ||
+            preg_match('#^/[a-zA-Z0-9_\-\/\.]*$#', $path) !== 1 ||
+            ($query !== '' && preg_match('/^[a-zA-Z0-9_\-&=%\.\+,:\/]+$/', $query) !== 1) ||
+            ($frag !== '' && preg_match('/^[a-zA-Z0-9_\-\/=%\.]+$/', $frag) !== 1)
+        ) {
+            throw new RuntimeException("La ruta ingresada en «{$nombre_campo}» contiene caracteres no permitidos.");
+        }
+
+        return $url;
     }
 }

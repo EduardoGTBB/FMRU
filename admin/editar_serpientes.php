@@ -5,6 +5,52 @@ exigir_sesion_admin();
 require_once __DIR__ . '/config/db.php';
 global $db;
 
+/**
+ * Sanitiza bajo normas OWASP el arreglo JSON de Nuestras Serpientes (XV o 7s).
+ */
+function procesar_listado_serpientes_post(string $raw_json): array {
+    $raw_json = trim($raw_json);
+    if ($raw_json === '' || $raw_json === '[]') {
+        return [];
+    }
+    if (strlen($raw_json) > 524288) {
+        throw new RuntimeException('El listado de Nuestras Serpientes excede el tamaño máximo permitido.');
+    }
+
+    $lista = json_decode($raw_json, true);
+    if (!is_array($lista)) {
+        throw new RuntimeException('El formato del listado de Nuestras Serpientes es inválido.');
+    }
+
+    $limpios = [];
+    foreach (array_slice($lista, 0, 2500) as $item) {
+        if (!is_array($item)) {
+            continue;
+        }
+        $numero = mb_substr(strip_tags(trim((string)($item['numero'] ?? ''))), 0, 25, 'UTF-8');
+        $nombre = mb_substr(strip_tags(trim((string)($item['nombre'] ?? ''))), 0, 150, 'UTF-8');
+        $ciudad = mb_substr(strip_tags(trim((string)($item['ciudad'] ?? ''))), 0, 120, 'UTF-8');
+        $club   = mb_substr(strip_tags(trim((string)($item['club'] ?? ''))), 0, 120, 'UTF-8');
+
+        // Neutralizar prefijos de fórmulas por defensa en profundidad
+        $numero = ltrim($numero, "=+@\t\r ");
+        $nombre = ltrim($nombre, "=+@\t\r ");
+        $ciudad = ltrim($ciudad, "=+@\t\r ");
+        $club   = ltrim($club, "=+@\t\r ");
+
+        if ($nombre !== '') {
+            $limpios[] = [
+                'numero' => $numero !== '' ? $numero : '-',
+                'nombre' => $nombre,
+                'ciudad' => $ciudad !== '' ? $ciudad : '-',
+                'club'   => $club !== '' ? $club : '-'
+            ];
+        }
+    }
+
+    return $limpios;
+}
+
 $custom_title = 'Gestión de Serpientes';
 
 $nombres_pestanas = [
@@ -28,7 +74,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     try {
-
         $settings_previos  = $db->getAllSettings();
         $archivos_a_borrar = [];
 
@@ -40,29 +85,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $db->updateSetting('sptf_hero_sub', recibir_post('sptf_hero_sub'));
             $db->updateSetting('sptf_intro', recibir_post('sptf_intro', true));
 
-            // Equipos Participantes Femenil
-            $equipos_nuevos = [];
-            $nombres = $_POST['sptf_equipo_nombre'] ?? [];
-            $estados = $_POST['sptf_equipo_estado'] ?? [];
-            for ($i = 0; $i < count($nombres); $i++) {
-                $nombre_limpio = strip_tags(trim((string)$nombres[$i]));
-                $estado_limpio = strip_tags(trim((string)($estados[$i] ?? '')));
-                if ($nombre_limpio !== '') {
-                    $equipos_nuevos[] = [
-                        'nombre' => $nombre_limpio,
-                        'estado' => $estado_limpio,
-                        'logo'   => mb_strtoupper(mb_substr($nombre_limpio, 0, 1, 'UTF-8'), 'UTF-8')
-                    ];
-                }
-            }
-            $db->updateSetting('sptf_equipos', json_encode($equipos_nuevos, JSON_UNESCAPED_UNICODE));
+            // 3. Nuestras Serpientes Femenil (XV y 7s)
+            $sptf_xv_limpio = procesar_listado_serpientes_post((string)($_POST['sptf_serpientes_xv_json'] ?? '[]'));
+            $sptf_7s_limpio = procesar_listado_serpientes_post((string)($_POST['sptf_serpientes_7s_json'] ?? '[]'));
+            $db->updateSetting('sptf_serpientes_xv', json_encode($sptf_xv_limpio, JSON_UNESCAPED_UNICODE));
+            $db->updateSetting('sptf_serpientes_7s', json_encode($sptf_7s_limpio, JSON_UNESCAPED_UNICODE));
 
-            // Staff Técnico Femenil
-            $staff_nuevo = [];
-            $staff_roles   = $_POST['sptf_staff_rol'] ?? [];
-            $staff_nombres = $_POST['sptf_staff_nombre'] ?? [];
-            $staff_iconos  = $_POST['sptf_staff_icono'] ?? [];
-            for ($i = 0; $i < count($staff_nombres); $i++) {
+            // 4. Staff Técnico Femenil
+            $staff_nuevo   = [];
+            $staff_roles   = is_array($_POST['sptf_staff_rol'] ?? null) ? $_POST['sptf_staff_rol'] : [];
+            $staff_nombres = is_array($_POST['sptf_staff_nombre'] ?? null) ? $_POST['sptf_staff_nombre'] : [];
+            $staff_iconos  = is_array($_POST['sptf_staff_icono'] ?? null) ? $_POST['sptf_staff_icono'] : [];
+            for ($i = 0, $total = count($staff_nombres); $i < $total; $i++) {
                 $nombre_limpio = strip_tags(trim((string)$staff_nombres[$i]));
                 $rol_limpio    = strip_tags(trim((string)($staff_roles[$i] ?? '')));
                 $icono_limpio  = preg_replace('/[^a-zA-Z0-9\-]/', '', trim((string)($staff_iconos[$i] ?? 'bi-person-badge-fill')));
@@ -76,13 +110,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             $db->updateSetting('sptf_staff', json_encode($staff_nuevo, JSON_UNESCAPED_UNICODE));
 
-            // Últimas Participaciones Femenil
+            // 5. Últimas Participaciones Femenil
             $participaciones_f = [];
-            $pf_fecha  = $_POST['sptf_part_fecha'] ?? [];
-            $pf_torneo = $_POST['sptf_part_torneo'] ?? [];
-            $pf_sede   = $_POST['sptf_part_sede'] ?? [];
-            $pf_res    = $_POST['sptf_part_resultado'] ?? [];
-            for ($i = 0; $i < count($pf_torneo); $i++) {
+            $pf_fecha  = is_array($_POST['sptf_part_fecha'] ?? null) ? $_POST['sptf_part_fecha'] : [];
+            $pf_torneo = is_array($_POST['sptf_part_torneo'] ?? null) ? $_POST['sptf_part_torneo'] : [];
+            $pf_sede   = is_array($_POST['sptf_part_sede'] ?? null) ? $_POST['sptf_part_sede'] : [];
+            $pf_res    = is_array($_POST['sptf_part_resultado'] ?? null) ? $_POST['sptf_part_resultado'] : [];
+            for ($i = 0, $total = count($pf_torneo); $i < $total; $i++) {
                 $torneo_limpio = strip_tags(trim((string)$pf_torneo[$i]));
                 $fecha_limpia  = strip_tags(trim((string)($pf_fecha[$i] ?? '')));
                 if ($torneo_limpio !== '' || $fecha_limpia !== '') {
@@ -105,29 +139,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $db->updateSetting('sptv_hero_sub', recibir_post('sptv_hero_sub'));
             $db->updateSetting('sptv_intro', recibir_post('sptv_intro', true));
 
-            // Equipos Participantes Varonil
-            $equipos_v_nuevos = [];
-            $nombres_v = $_POST['sptv_equipo_nombre'] ?? [];
-            $estados_v = $_POST['sptv_equipo_estado'] ?? [];
-            for ($i = 0; $i < count($nombres_v); $i++) {
-                $nombre_limpio = strip_tags(trim((string)$nombres_v[$i]));
-                $estado_limpio = strip_tags(trim((string)($estados_v[$i] ?? '')));
-                if ($nombre_limpio !== '') {
-                    $equipos_v_nuevos[] = [
-                        'nombre' => $nombre_limpio,
-                        'estado' => $estado_limpio,
-                        'logo'   => mb_strtoupper(mb_substr($nombre_limpio, 0, 1, 'UTF-8'), 'UTF-8')
-                    ];
-                }
-            }
-            $db->updateSetting('sptv_equipos', json_encode($equipos_v_nuevos, JSON_UNESCAPED_UNICODE));
+            // 3. Nuestras Serpientes Varonil (XV y 7s)
+            $sptv_xv_limpio = procesar_listado_serpientes_post((string)($_POST['sptv_serpientes_xv_json'] ?? '[]'));
+            $sptv_7s_limpio = procesar_listado_serpientes_post((string)($_POST['sptv_serpientes_7s_json'] ?? '[]'));
+            $db->updateSetting('sptv_serpientes_xv', json_encode($sptv_xv_limpio, JSON_UNESCAPED_UNICODE));
+            $db->updateSetting('sptv_serpientes_7s', json_encode($sptv_7s_limpio, JSON_UNESCAPED_UNICODE));
 
-            // Staff Técnico Varonil
+            // 4. Staff Técnico Varonil
             $staff_v_nuevo = [];
-            $sv_roles   = $_POST['sptv_staff_rol'] ?? [];
-            $sv_nombres = $_POST['sptv_staff_nombre'] ?? [];
-            $sv_iconos  = $_POST['sptv_staff_icono'] ?? [];
-            for ($i = 0; $i < count($sv_nombres); $i++) {
+            $sv_roles   = is_array($_POST['sptv_staff_rol'] ?? null) ? $_POST['sptv_staff_rol'] : [];
+            $sv_nombres = is_array($_POST['sptv_staff_nombre'] ?? null) ? $_POST['sptv_staff_nombre'] : [];
+            $sv_iconos  = is_array($_POST['sptv_staff_icono'] ?? null) ? $_POST['sptv_staff_icono'] : [];
+            for ($i = 0, $total = count($sv_nombres); $i < $total; $i++) {
                 $nombre_limpio = strip_tags(trim((string)$sv_nombres[$i]));
                 $rol_limpio    = strip_tags(trim((string)($sv_roles[$i] ?? '')));
                 $icono_limpio  = preg_replace('/[^a-zA-Z0-9\-]/', '', trim((string)($sv_iconos[$i] ?? 'bi-person-badge-fill')));
@@ -141,13 +164,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             $db->updateSetting('sptv_staff', json_encode($staff_v_nuevo, JSON_UNESCAPED_UNICODE));
 
-            // Últimas Participaciones Varonil
+            // 5. Últimas Participaciones Varonil
             $participaciones_v = [];
-            $pv_fecha  = $_POST['sptv_part_fecha'] ?? [];
-            $pv_torneo = $_POST['sptv_part_torneo'] ?? [];
-            $pv_sede   = $_POST['sptv_part_sede'] ?? [];
-            $pv_res    = $_POST['sptv_part_resultado'] ?? [];
-            for ($i = 0; $i < count($pv_torneo); $i++) {
+            $pv_fecha  = is_array($_POST['sptv_part_fecha'] ?? null) ? $_POST['sptv_part_fecha'] : [];
+            $pv_torneo = is_array($_POST['sptv_part_torneo'] ?? null) ? $_POST['sptv_part_torneo'] : [];
+            $pv_sede   = is_array($_POST['sptv_part_sede'] ?? null) ? $_POST['sptv_part_sede'] : [];
+            $pv_res    = is_array($_POST['sptv_part_resultado'] ?? null) ? $_POST['sptv_part_resultado'] : [];
+            for ($i = 0, $total = count($pv_torneo); $i < $total; $i++) {
                 $torneo_limpio = strip_tags(trim((string)$pv_torneo[$i]));
                 $fecha_limpia  = strip_tags(trim((string)($pv_fecha[$i] ?? '')));
                 if ($torneo_limpio !== '' || $fecha_limpia !== '') {
@@ -169,7 +192,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         foreach (array_filter($archivos_a_borrar) as $ruta_antigua) {
             eliminar_archivo_imagen_seguro($ruta_antigua);
         }
-        
+
         $nombre_seccion = $nombres_pestanas[$tab_activa] ?? 'Serpientes';
         $_SESSION['flash_mensaje'] = "Sección «{$nombre_seccion}» actualizada correctamente.";
         $_SESSION['flash_tipo'] = 'success';
@@ -189,10 +212,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 try {
     $settings             = $db->getAllSettings();
-    $equipos_sptf         = json_decode($settings['sptf_equipos'] ?? '[]', true) ?: [];
+    $serpientes_sptf_xv   = json_decode($settings['sptf_serpientes_xv'] ?? '[]', true) ?: [];
+    $serpientes_sptf_7s   = json_decode($settings['sptf_serpientes_7s'] ?? '[]', true) ?: [];
     $staff_sptf           = json_decode($settings['sptf_staff'] ?? '[]', true) ?: [];
     $participaciones_sptf = json_decode($settings['sptf_participaciones'] ?? '[]', true) ?: [];
-    $equipos_sptv         = json_decode($settings['sptv_equipos'] ?? '[]', true) ?: [];
+
+    $serpientes_sptv_xv   = json_decode($settings['sptv_serpientes_xv'] ?? '[]', true) ?: [];
+    $serpientes_sptv_7s   = json_decode($settings['sptv_serpientes_7s'] ?? '[]', true) ?: [];
     $staff_sptv           = json_decode($settings['sptv_staff'] ?? '[]', true) ?: [];
     $participaciones_sptv = json_decode($settings['sptv_participaciones'] ?? '[]', true) ?: [];
 } catch (Throwable $e) {
@@ -217,6 +243,19 @@ $iconos_staff = [
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
     <link href="css/admin.css" rel="stylesheet">
+    <style>
+        .serpientes-scroll-box {
+            max-height: 420px;
+            overflow-y: auto;
+        }
+        .serpientes-scroll-box thead th {
+            position: sticky;
+            top: 0;
+            z-index: 2;
+            background-color: #f8f9fa;
+            box-shadow: inset 0 -1px 0 #dee2e6;
+        }
+    </style>
 </head>
 <body class="admin-panel">
 
@@ -256,11 +295,15 @@ $iconos_staff = [
                 <div class="card-body p-4 p-md-5 bg-light">
                     <div class="tab-content">
 
-                        <!-- PESTAÑA 1: SERPIENTES FEMENIL -->
+                        <!-- =========================================================
+                             PESTAÑA 1: SERPIENTES FEMENIL
+                             ========================================================= -->
                         <div class="tab-pane fade <?= $tab_activa === 'femenil' ? 'show active' : '' ?>" id="spt_femenil" role="tabpanel">
-                            <form method="POST" action="" enctype="multipart/form-data">
+                            <form method="POST" action="" enctype="multipart/form-data" id="formSerpientesFemenil">
                                 <?= csrf_campo() ?>
                                 <input type="hidden" name="seccion_serpientes" value="femenil">
+                                <input type="hidden" name="sptf_serpientes_xv_json" id="json_sptf_xv" value="<?= e(json_encode($serpientes_sptf_xv, JSON_UNESCAPED_UNICODE)) ?>">
+                                <input type="hidden" name="sptf_serpientes_7s_json" id="json_sptf_7s" value="<?= e(json_encode($serpientes_sptf_7s, JSON_UNESCAPED_UNICODE)) ?>">
 
                                 <h5 class="fw-bold text-dark mb-4 border-bottom pb-2">1. Banner Superior (Hero)</h5>
                                 <div class="row mb-5">
@@ -296,29 +339,84 @@ $iconos_staff = [
                                     <textarea name="sptf_intro" class="form-control editor-texto" rows="4"><?= e($settings['sptf_intro'] ?? '') ?></textarea>
                                 </div>
 
-                                <div class="d-flex justify-content-between align-items-end mb-4 border-bottom pb-2">
-                                    <h5 class="fw-bold text-dark mb-0">3. Nuestras Serpientes</h5>
-                                    <button type="button" class="btn btn-sm btn-outline-dark fw-bold" onclick="agregarEquipoSptF()"><i class="bi bi-plus-lg me-1"></i> Añadir Equipo</button>
-                                </div>
+                                <!-- 3. NUESTRAS SERPIENTES FEMENIL (DOS TABLAS: XV Y 7S) -->
+                                <div class="mb-5">
+                                    <div class="border-bottom pb-2 mb-4">
+                                        <h5 class="fw-bold text-dark mb-1"><i class="bi bi-award-fill text-success me-2"></i>3. Nuestras Serpientes (Histórico de Jugadoras)</h5>
+                                        <p class="text-muted small mb-0">Gestiona el padrón histórico de jugadoras seleccionadas en modalidad XVs y modalidad 7s de forma manual o subiendo un archivo Excel.</p>
+                                    </div>
 
-                                <div class="row g-3 mb-5" id="equipos-sptf-container">
-                                    <?php foreach ($equipos_sptf as $equipo): ?>
-                                    <div class="col-xl-3 col-lg-4 col-md-6 equipo-sptf-item">
-                                        <div class="bg-white p-3 border rounded shadow-sm h-100 position-relative border-top border-4 border-success">
-                                            <button type="button" class="btn btn-sm btn-outline-danger position-absolute top-0 end-0 m-2" onclick="this.closest('.equipo-sptf-item').remove()" title="Eliminar equipo">
-                                                <i class="bi bi-trash"></i>
-                                            </button>
-                                            <div class="mb-2 pe-4">
-                                                <label class="form-label small fw-bold text-muted mb-1">Nombre del Equipo</label>
-                                                <input type="text" name="sptf_equipo_nombre[]" class="form-control form-control-sm fw-bold" value="<?= e($equipo['nombre']) ?>" required>
+                                    <!-- TABLA 3.1: NUESTRAS SERPIENTES XV (FEMENIL) -->
+                                    <div class="bg-white p-3 p-md-4 rounded-3 border shadow-sm mb-4 border-top border-4 border-success">
+                                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                                            <div class="d-flex align-items-center gap-2">
+                                                <h6 class="fw-bold text-dark mb-0 text-uppercase">Nuestras Serpientes XV</h6>
+                                                <span class="badge rounded-pill text-bg-light border text-secondary" id="badge_count_sptf_xv">0 registros</span>
                                             </div>
-                                            <div>
-                                                <label class="form-label small fw-bold text-muted mb-1">Estado / Ciudad</label>
-                                                <input type="text" name="sptf_equipo_estado[]" class="form-control form-control-sm" value="<?= e($equipo['estado']) ?>" required>
+                                            <div class="d-flex flex-wrap gap-2">
+                                                <button type="button" class="btn btn-sm btn-outline-secondary" onclick="descargarPlantillaNuestrasSerpientes('femenil_xv')">
+                                                    <i class="bi bi-download me-1"></i> Plantilla Excel
+                                                </button>
+                                                <button type="button" class="btn btn-sm btn-success fw-bold" style="background-color: #116436; border-color: #116436;" onclick="abrirModalExcelSerpientes('sptf_xv', 'Nuestras Serpientes XV — Femenil', 'serpientes')">
+                                                    <i class="bi bi-file-earmark-excel-fill me-1"></i> Subir Excel (.xlsx / .csv)
+                                                </button>
+                                                <button type="button" class="btn btn-sm btn-outline-dark fw-bold" onclick="agregarFilaSerpiente('sptf_xv')">
+                                                    <i class="bi bi-plus-lg me-1"></i> Añadir Jugadora
+                                                </button>
                                             </div>
                                         </div>
+
+                                        <div class="table-responsive serpientes-scroll-box border rounded">
+                                            <table class="table table-bordered table-sm align-middle mb-0">
+                                                <thead class="small text-uppercase">
+                                                    <tr>
+                                                        <th class="text-center" style="width: 110px;">Número</th>
+                                                        <th style="min-width: 220px;">Nombre Completo</th>
+                                                        <th style="min-width: 160px;">Ciudad</th>
+                                                        <th style="min-width: 170px;">Club</th>
+                                                        <th class="text-center" style="width: 60px;">Acción</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody id="tbody_sptf_xv" data-tabla-serpientes="sptf_xv"></tbody>
+                                            </table>
+                                        </div>
                                     </div>
-                                    <?php endforeach; ?>
+
+                                    <!-- TABLA 3.2: NUESTRAS SERPIENTES 7S (FEMENIL) -->
+                                    <div class="bg-white p-3 p-md-4 rounded-3 border shadow-sm border-top border-4 border-danger">
+                                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                                            <div class="d-flex align-items-center gap-2">
+                                                <h6 class="fw-bold text-dark mb-0 text-uppercase">Nuestras Serpientes 7s</h6>
+                                                <span class="badge rounded-pill text-bg-light border text-secondary" id="badge_count_sptf_7s">0 registros</span>
+                                            </div>
+                                            <div class="d-flex flex-wrap gap-2">
+                                                <button type="button" class="btn btn-sm btn-outline-secondary" onclick="descargarPlantillaNuestrasSerpientes('femenil_7s')">
+                                                    <i class="bi bi-download me-1"></i> Plantilla Excel
+                                                </button>
+                                                <button type="button" class="btn btn-sm btn-success fw-bold" style="background-color: #116436; border-color: #116436;" onclick="abrirModalExcelSerpientes('sptf_7s', 'Nuestras Serpientes 7s — Femenil', 'serpientes')">
+                                                    <i class="bi bi-file-earmark-excel-fill me-1"></i> Subir Excel (.xlsx / .csv)
+                                                </button>
+                                                <button type="button" class="btn btn-sm btn-outline-dark fw-bold" onclick="agregarFilaSerpiente('sptf_7s')">
+                                                    <i class="bi bi-plus-lg me-1"></i> Añadir Jugadora
+                                                </button>
+                                            </div>
+                                        </div>
+
+                                        <div class="table-responsive serpientes-scroll-box border rounded">
+                                            <table class="table table-bordered table-sm align-middle mb-0">
+                                                <thead class="small text-uppercase">
+                                                    <tr>
+                                                        <th class="text-center" style="width: 110px;">Número</th>
+                                                        <th style="min-width: 220px;">Nombre Completo</th>
+                                                        <th style="min-width: 160px;">Ciudad</th>
+                                                        <th style="min-width: 170px;">Club</th>
+                                                        <th class="text-center" style="width: 60px;">Acción</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody id="tbody_sptf_7s" data-tabla-serpientes="sptf_7s"></tbody>
+                                            </table>
+                                        </div>
+                                    </div>
                                 </div>
 
                                 <div class="d-flex justify-content-between align-items-end mb-4 border-bottom pb-2">
@@ -358,10 +456,10 @@ $iconos_staff = [
                                 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4 border-bottom pb-2">
                                     <h5 class="fw-bold text-dark mb-0"><i class="bi bi-globe-americas text-success me-2"></i>5. Últimas Participaciones</h5>
                                     <div class="d-flex flex-wrap gap-2">
-                                        <button type="button" class="btn btn-sm btn-outline-secondary" onclick="descargarPlantillaSerpientes('femenil')" title="Descargar formato ejemplo para Excel">
+                                        <button type="button" class="btn btn-sm btn-outline-secondary" onclick="descargarPlantillaParticipaciones('femenil')">
                                             <i class="bi bi-download me-1"></i> Plantilla Excel
                                         </button>
-                                        <button type="button" class="btn btn-sm btn-success fw-bold" style="background-color: #116436; border-color: #116436;" onclick="abrirModalExcelSerpientes('spt_femenil', 'Serpientes Femenil')">
+                                        <button type="button" class="btn btn-sm btn-success fw-bold" style="background-color: #116436; border-color: #116436;" onclick="abrirModalExcelSerpientes('spt_femenil', 'Últimas Participaciones — Femenil', 'participaciones')">
                                             <i class="bi bi-file-earmark-excel-fill me-1"></i> Subir Excel (.xlsx / .csv)
                                         </button>
                                         <button type="button" class="btn btn-sm btn-outline-dark fw-bold" onclick="agregarParticipacionSptF()">
@@ -405,11 +503,15 @@ $iconos_staff = [
                             </form>
                         </div>
 
-                        <!-- PESTAÑA 2: SERPIENTES VARONIL -->
+                        <!-- =========================================================
+                             PESTAÑA 2: SERPIENTES VARONIL
+                             ========================================================= -->
                         <div class="tab-pane fade <?= $tab_activa === 'varonil' ? 'show active' : '' ?>" id="spt_varonil" role="tabpanel">
-                            <form method="POST" action="" enctype="multipart/form-data">
+                            <form method="POST" action="" enctype="multipart/form-data" id="formSerpientesVaronil">
                                 <?= csrf_campo() ?>
                                 <input type="hidden" name="seccion_serpientes" value="varonil">
+                                <input type="hidden" name="sptv_serpientes_xv_json" id="json_sptv_xv" value="<?= e(json_encode($serpientes_sptv_xv, JSON_UNESCAPED_UNICODE)) ?>">
+                                <input type="hidden" name="sptv_serpientes_7s_json" id="json_sptv_7s" value="<?= e(json_encode($serpientes_sptv_7s, JSON_UNESCAPED_UNICODE)) ?>">
 
                                 <h5 class="fw-bold text-dark mb-4 border-bottom pb-2">1. Banner Superior (Hero)</h5>
                                 <div class="row mb-5">
@@ -445,29 +547,84 @@ $iconos_staff = [
                                     <textarea name="sptv_intro" class="form-control editor-texto" rows="4"><?= e($settings['sptv_intro'] ?? '') ?></textarea>
                                 </div>
 
-                                <div class="d-flex justify-content-between align-items-end mb-4 border-bottom pb-2">
-                                    <h5 class="fw-bold text-dark mb-0">3. Nuestras Serpientes</h5>
-                                    <button type="button" class="btn btn-sm btn-outline-dark fw-bold" onclick="agregarEquipoSptV()"><i class="bi bi-plus-lg me-1"></i> Añadir Equipo</button>
-                                </div>
+                                <!-- 3. NUESTRAS SERPIENTES VARONIL (DOS TABLAS: XV Y 7S) -->
+                                <div class="mb-5">
+                                    <div class="border-bottom pb-2 mb-4">
+                                        <h5 class="fw-bold text-dark mb-1"><i class="bi bi-award-fill text-success me-2"></i>3. Nuestras Serpientes (Histórico de Jugadores)</h5>
+                                        <p class="text-muted small mb-0">Gestiona el padrón histórico de jugadores seleccionados en modalidad XVs y modalidad 7s de forma manual o subiendo un archivo Excel.</p>
+                                    </div>
 
-                                <div class="row g-3 mb-5" id="equipos-sptv-container">
-                                    <?php foreach ($equipos_sptv as $equipo): ?>
-                                    <div class="col-xl-3 col-lg-4 col-md-6 equipo-sptv-item">
-                                        <div class="bg-white p-3 border rounded shadow-sm h-100 position-relative border-top border-4 border-success">
-                                            <button type="button" class="btn btn-sm btn-outline-danger position-absolute top-0 end-0 m-2" onclick="this.closest('.equipo-sptv-item').remove()" title="Eliminar equipo">
-                                                <i class="bi bi-trash"></i>
-                                            </button>
-                                            <div class="mb-2 pe-4">
-                                                <label class="form-label small fw-bold text-muted mb-1">Nombre del Equipo</label>
-                                                <input type="text" name="sptv_equipo_nombre[]" class="form-control form-control-sm fw-bold" value="<?= e($equipo['nombre']) ?>" required>
+                                    <!-- TABLA 3.1: NUESTRAS SERPIENTES XV (VARONIL) -->
+                                    <div class="bg-white p-3 p-md-4 rounded-3 border shadow-sm mb-4 border-top border-4 border-success">
+                                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                                            <div class="d-flex align-items-center gap-2">
+                                                <h6 class="fw-bold text-dark mb-0 text-uppercase">Nuestras Serpientes XV</h6>
+                                                <span class="badge rounded-pill text-bg-light border text-secondary" id="badge_count_sptv_xv">0 registros</span>
                                             </div>
-                                            <div>
-                                                <label class="form-label small fw-bold text-muted mb-1">Estado / Ciudad</label>
-                                                <input type="text" name="sptv_equipo_estado[]" class="form-control form-control-sm" value="<?= e($equipo['estado']) ?>" required>
+                                            <div class="d-flex flex-wrap gap-2">
+                                                <button type="button" class="btn btn-sm btn-outline-secondary" onclick="descargarPlantillaNuestrasSerpientes('varonil_xv')">
+                                                    <i class="bi bi-download me-1"></i> Plantilla Excel
+                                                </button>
+                                                <button type="button" class="btn btn-sm btn-success fw-bold" style="background-color: #116436; border-color: #116436;" onclick="abrirModalExcelSerpientes('sptv_xv', 'Nuestras Serpientes XV — Varonil', 'serpientes')">
+                                                    <i class="bi bi-file-earmark-excel-fill me-1"></i> Subir Excel (.xlsx / .csv)
+                                                </button>
+                                                <button type="button" class="btn btn-sm btn-outline-dark fw-bold" onclick="agregarFilaSerpiente('sptv_xv')">
+                                                    <i class="bi bi-plus-lg me-1"></i> Añadir Jugador
+                                                </button>
                                             </div>
                                         </div>
+
+                                        <div class="table-responsive serpientes-scroll-box border rounded">
+                                            <table class="table table-bordered table-sm align-middle mb-0">
+                                                <thead class="small text-uppercase">
+                                                    <tr>
+                                                        <th class="text-center" style="width: 110px;">Número</th>
+                                                        <th style="min-width: 220px;">Nombre Completo</th>
+                                                        <th style="min-width: 160px;">Ciudad</th>
+                                                        <th style="min-width: 170px;">Club</th>
+                                                        <th class="text-center" style="width: 60px;">Acción</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody id="tbody_sptv_xv" data-tabla-serpientes="sptv_xv"></tbody>
+                                            </table>
+                                        </div>
                                     </div>
-                                    <?php endforeach; ?>
+
+                                    <!-- TABLA 3.2: NUESTRAS SERPIENTES 7S (VARONIL) -->
+                                    <div class="bg-white p-3 p-md-4 rounded-3 border shadow-sm border-top border-4 border-danger">
+                                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                                            <div class="d-flex align-items-center gap-2">
+                                                <h6 class="fw-bold text-dark mb-0 text-uppercase">Nuestras Serpientes 7s</h6>
+                                                <span class="badge rounded-pill text-bg-light border text-secondary" id="badge_count_sptv_7s">0 registros</span>
+                                            </div>
+                                            <div class="d-flex flex-wrap gap-2">
+                                                <button type="button" class="btn btn-sm btn-outline-secondary" onclick="descargarPlantillaNuestrasSerpientes('varonil_7s')">
+                                                    <i class="bi bi-download me-1"></i> Plantilla Excel
+                                                </button>
+                                                <button type="button" class="btn btn-sm btn-success fw-bold" style="background-color: #116436; border-color: #116436;" onclick="abrirModalExcelSerpientes('sptv_7s', 'Nuestras Serpientes 7s — Varonil', 'serpientes')">
+                                                    <i class="bi bi-file-earmark-excel-fill me-1"></i> Subir Excel (.xlsx / .csv)
+                                                </button>
+                                                <button type="button" class="btn btn-sm btn-outline-dark fw-bold" onclick="agregarFilaSerpiente('sptv_7s')">
+                                                    <i class="bi bi-plus-lg me-1"></i> Añadir Jugador
+                                                </button>
+                                            </div>
+                                        </div>
+
+                                        <div class="table-responsive serpientes-scroll-box border rounded">
+                                            <table class="table table-bordered table-sm align-middle mb-0">
+                                                <thead class="small text-uppercase">
+                                                    <tr>
+                                                        <th class="text-center" style="width: 110px;">Número</th>
+                                                        <th style="min-width: 220px;">Nombre Completo</th>
+                                                        <th style="min-width: 160px;">Ciudad</th>
+                                                        <th style="min-width: 170px;">Club</th>
+                                                        <th class="text-center" style="width: 60px;">Acción</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody id="tbody_sptv_7s" data-tabla-serpientes="sptv_7s"></tbody>
+                                            </table>
+                                        </div>
+                                    </div>
                                 </div>
 
                                 <div class="d-flex justify-content-between align-items-end mb-4 border-bottom pb-2">
@@ -507,10 +664,10 @@ $iconos_staff = [
                                 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4 border-bottom pb-2">
                                     <h5 class="fw-bold text-dark mb-0"><i class="bi bi-globe-americas text-success me-2"></i>5. Últimas Participaciones</h5>
                                     <div class="d-flex flex-wrap gap-2">
-                                        <button type="button" class="btn btn-sm btn-outline-secondary" onclick="descargarPlantillaSerpientes('varonil')" title="Descargar formato ejemplo para Excel">
+                                        <button type="button" class="btn btn-sm btn-outline-secondary" onclick="descargarPlantillaParticipaciones('varonil')">
                                             <i class="bi bi-download me-1"></i> Plantilla Excel
                                         </button>
-                                        <button type="button" class="btn btn-sm btn-success fw-bold" style="background-color: #116436; border-color: #116436;" onclick="abrirModalExcelSerpientes('spt_varonil', 'Serpientes Varonil')">
+                                        <button type="button" class="btn btn-sm btn-success fw-bold" style="background-color: #116436; border-color: #116436;" onclick="abrirModalExcelSerpientes('spt_varonil', 'Últimas Participaciones — Varonil', 'participaciones')">
                                             <i class="bi bi-file-earmark-excel-fill me-1"></i> Subir Excel (.xlsx / .csv)
                                         </button>
                                         <button type="button" class="btn btn-sm btn-outline-dark fw-bold" onclick="agregarParticipacionSptV()">
@@ -562,24 +719,24 @@ $iconos_staff = [
     </div>
 </div>
 
-<!-- MODAL BOOTSTRAP 5.3 PARA SUBIR EXCEL DE PARTICIPACIONES -->
+<!-- MODAL UNIFICADO BOOTSTRAP 5.3 PARA SUBIR EXCEL (NUESTRAS SERPIENTES Y PARTICIPACIONES) -->
 <div class="modal fade" id="modalExcelSerpientes" tabindex="-1" aria-labelledby="modalExcelSptLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content border-0 shadow-lg">
             <div class="modal-header border-bottom-0 pb-0">
                 <h5 class="modal-title fw-bold text-dark" id="modalExcelSptLabel">
-                    <i class="bi bi-file-earmark-excel-fill text-success me-2"></i>Importar Participaciones (<span id="lblSeccionSptExcel">Serpientes</span>)
+                    <i class="bi bi-file-earmark-excel-fill text-success me-2"></i>Importar Excel (<span id="lblSeccionSptExcel">Serpientes</span>)
                 </h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
             </div>
             <form id="formExcelSerpientes" data-no-resilience="true">
                 <?= csrf_campo() ?>
-                <input type="hidden" name="seccion_destino" id="inputSeccionSptExcel" value="spt_femenil">
+                <input type="hidden" name="seccion_destino" id="inputSeccionSptExcel" value="sptf_xv">
 
                 <div class="modal-body">
                     <div class="alert alert-light border small text-muted mb-3">
                         <strong class="text-dark d-block mb-1"><i class="bi bi-info-circle me-1"></i>Columnas esperadas en la Hoja 1:</strong>
-                        <code>Año / Fecha</code> | <code>Torneo</code> | <code>Sede</code> | <code>Resultado</code>
+                        <span id="columnasEsperadasSpt"><code>Número</code> | <code>Nombre Completo</code> | <code>Ciudad</code> | <code>Club</code></span>
                     </div>
 
                     <div class="mb-3">
@@ -599,7 +756,7 @@ $iconos_staff = [
                         <div class="form-check mt-1">
                             <input class="form-check-input" type="radio" name="modo_importacion" id="modoAgregarSpt" value="agregar">
                             <label class="form-check-label small" for="modoAgregarSpt">
-                                <strong>Añadir al final</strong> conservando las participaciones actuales
+                                <strong>Añadir al final</strong> conservando los registros existentes
                             </label>
                         </div>
                     </div>
@@ -634,7 +791,202 @@ $iconos_staff = [
         <option value="bi-person-fill">Staff General</option>
     `;
 
-    // OWASP DOM-Safe: Crea filas asignando propiedades .value sin inyectar cadenas crudas en innerHTML
+    const TABLAS_SERPIENTES = ['sptf_xv', 'sptf_7s', 'sptv_xv', 'sptv_7s'];
+    let ignorarSyncExterno = false;
+
+    // =========================================================
+    // 1. GESTIÓN SEGURA DE TABLAS "NUESTRAS SERPIENTES" (XV Y 7S)
+    // =========================================================
+    function crearFilaSerpienteDOM(claveTabla, datos = {}) {
+        const tr = document.createElement('tr');
+        tr.className = 'fila-serpiente-item';
+        tr.innerHTML = `
+            <td><input type="text" data-no-draft="true" class="form-control form-control-sm fw-bold text-center inp-spt-num" maxlength="25" placeholder="Ej. 1"></td>
+            <td><input type="text" data-no-draft="true" class="form-control form-control-sm fw-semibold inp-spt-nom" maxlength="150" placeholder="Nombre completo" required></td>
+            <td><input type="text" data-no-draft="true" class="form-control form-control-sm inp-spt-ciu" maxlength="120" placeholder="Ciudad / Estado"></td>
+            <td><input type="text" data-no-draft="true" class="form-control form-control-sm inp-spt-clu" maxlength="120" placeholder="Club de origen"></td>
+            <td class="text-center">
+                <button type="button" class="btn btn-sm btn-outline-danger" onclick="removeFilaSerpiente(this, '${claveTabla}')" title="Eliminar fila">
+                    <i class="bi bi-trash"></i>
+                </button>
+            </td>
+        `;
+        tr.querySelector('.inp-spt-num').value = datos.numero || '';
+        tr.querySelector('.inp-spt-nom').value = datos.nombre || '';
+        tr.querySelector('.inp-spt-ciu').value = datos.ciudad || '';
+        tr.querySelector('.inp-spt-clu').value = datos.club || '';
+        return tr;
+    }
+
+    function actualizarBadgeContador(claveTabla, total) {
+        const badge = document.getElementById(`badge_count_${claveTabla}`);
+        if (badge) {
+            badge.textContent = `${total} ${total === 1 ? 'registro' : 'registros'}`;
+        }
+    }
+
+    function sincronizarTablaSerpientesAJson(claveTabla, notificarDraft = false) {
+        const tbody = document.getElementById(`tbody_${claveTabla}`);
+        const inputJson = document.getElementById(`json_${claveTabla}`);
+        if (!tbody || !inputJson) return;
+
+        const registros = [];
+        tbody.querySelectorAll('tr.fila-serpiente-item').forEach(tr => {
+            const numero = tr.querySelector('.inp-spt-num')?.value.trim() || '';
+            const nombre = tr.querySelector('.inp-spt-nom')?.value.trim() || '';
+            const ciudad = tr.querySelector('.inp-spt-ciu')?.value.trim() || '';
+            const club   = tr.querySelector('.inp-spt-clu')?.value.trim() || '';
+
+            if (nombre !== '' || numero !== '') {
+                registros.push({
+                    numero: numero || '-',
+                    nombre: nombre,
+                    ciudad: ciudad || '-',
+                    club:   club || '-'
+                });
+            }
+        });
+
+        inputJson.value = JSON.stringify(registros);
+        actualizarBadgeContador(claveTabla, registros.length);
+
+        if (notificarDraft) {
+            ignorarSyncExterno = true;
+            inputJson.dispatchEvent(new Event('input', { bubbles: true }));
+            ignorarSyncExterno = false;
+        }
+    }
+
+    function renderizarTablaSerpientesDesdeJson(claveTabla, rawJson) {
+        const tbody = document.getElementById(`tbody_${claveTabla}`);
+        if (!tbody) return;
+        tbody.replaceChildren();
+
+        let lista = [];
+        try {
+            lista = JSON.parse(rawJson || '[]');
+        } catch (e) {
+            lista = [];
+        }
+
+        if (Array.isArray(lista)) {
+            const fragment = document.createDocumentFragment();
+            lista.forEach(item => {
+                if (item && typeof item === 'object') {
+                    fragment.appendChild(crearFilaSerpienteDOM(claveTabla, item));
+                }
+            });
+            tbody.appendChild(fragment);
+            actualizarBadgeContador(claveTabla, lista.length);
+        } else {
+            actualizarBadgeContador(claveTabla, 0);
+        }
+    }
+
+    function agregarFilaSerpiente(claveTabla) {
+        const tbody = document.getElementById(`tbody_${claveTabla}`);
+        if (!tbody) return;
+        const siguienteNum = String(tbody.querySelectorAll('tr.fila-serpiente-item').length + 1);
+        const nuevaFila = crearFilaSerpienteDOM(claveTabla, { numero: siguienteNum });
+        tbody.appendChild(nuevaFila);
+        sincronizarTablaSerpientesAJson(claveTabla, true);
+        nuevaFila.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        nuevaFila.querySelector('.inp-spt-nom')?.focus();
+    }
+
+    function removeFilaSerpiente(btn, claveTabla) {
+        btn.closest('tr')?.remove();
+        sincronizarTablaSerpientesAJson(claveTabla, true);
+    }
+
+    // Inicializar las 4 tablas al cargar el DOM y conectar con admin-resiliencia.js
+    document.addEventListener('DOMContentLoaded', function () {
+        TABLAS_SERPIENTES.forEach(clave => {
+            const tbody = document.getElementById(`tbody_${clave}`);
+            const inputJson = document.getElementById(`json_${clave}`);
+            if (!tbody || !inputJson) return;
+
+            renderizarTablaSerpientesDesdeJson(clave, inputJson.value);
+
+            tbody.addEventListener('input', () => sincronizarTablaSerpientesAJson(clave, false));
+            tbody.addEventListener('change', () => sincronizarTablaSerpientesAJson(clave, false));
+
+            // Si admin-resiliencia.js restaura un borrador, repintar la tabla automáticamente
+            inputJson.addEventListener('change', function () {
+                if (ignorarSyncExterno) return;
+                renderizarTablaSerpientesDesdeJson(clave, this.value);
+            });
+        });
+
+        ['formSerpientesFemenil', 'formSerpientesVaronil'].forEach(formId => {
+            const f = document.getElementById(formId);
+            if (f) {
+                f.addEventListener('submit', () => {
+                    TABLAS_SERPIENTES.forEach(c => sincronizarTablaSerpientesAJson(c, false));
+                }, true);
+            }
+        });
+    });
+
+    // =========================================================
+    // 2. PLANTILLAS EXCEL (.CSV UTF-8) Y MODAL DE IMPORTACIÓN
+    // =========================================================
+    function descargarCsvBlob(contenido, nombreArchivo) {
+        const blob = new Blob([contenido], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = nombreArchivo;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+    }
+
+    function descargarPlantillaNuestrasSerpientes(variante) {
+        const esFemenil = variante.startsWith('femenil');
+        const ejNom1 = esFemenil ? 'Isabela González' : 'Mauricio Ríos';
+        const ejClu1 = esFemenil ? 'Pumas UNAM' : 'Black Thunder RC';
+        const ejNom2 = esFemenil ? 'Tamara Raya Cano' : 'Roberto Calderón';
+        const ejCiu2 = esFemenil ? 'Guadalajara' : 'Monterrey';
+        const ejClu2 = esFemenil ? 'Lobos Occidente' : 'Cumiyais Monterrey';
+
+        const csv = `\uFEFFNúmero,Nombre Completo,Ciudad,Club\r\n1,${ejNom1},Ciudad de México,${ejClu1}\r\n2,${ejNom2},${ejCiu2},${ejClu2}\r\n`;
+        descargarCsvBlob(csv, `plantilla_nuestras_serpientes_${variante}.csv`);
+    }
+
+    function descargarPlantillaParticipaciones(rama) {
+        const ejTorneo = (rama === 'femenil') ? 'RAN Rugby Championship Femenil' : 'RAN Rugby XVs Championship';
+        const ejRes    = (rama === 'femenil') ? 'Campeonas (1° Lugar)' : 'Victoria 45 - 14';
+        const csv = `\uFEFFAño / Fecha,Torneo / Competencia,Sede / País,Resultado / Posición\r\n2025,${ejTorneo},"Ciudad de México, México",${ejRes}\r\n2024,Test Match Internacional,"Kingston, Jamaica",Subcampeón (2° Lugar)\r\n`;
+        descargarCsvBlob(csv, `plantilla_participaciones_serpientes_${rama}.csv`);
+    }
+
+    function abrirModalExcelSerpientes(seccionDestino, etiqueta, tipoEstructura) {
+        document.getElementById('inputSeccionSptExcel').value = seccionDestino;
+        document.getElementById('lblSeccionSptExcel').textContent = etiqueta;
+        document.getElementById('archivoExcelSptInput').value = '';
+
+        const colHint = document.getElementById('columnasEsperadasSpt');
+        if (tipoEstructura === 'serpientes') {
+            colHint.innerHTML = '<code>Número</code> | <code>Nombre Completo</code> | <code>Ciudad</code> | <code>Club</code>';
+        } else {
+            colHint.innerHTML = '<code>Año / Fecha</code> | <code>Torneo</code> | <code>Sede</code> | <code>Resultado</code>';
+        }
+
+        const errBox = document.getElementById('errorModalExcelSpt');
+        errBox.classList.add('d-none');
+        errBox.textContent = '';
+
+        const modalEl = document.getElementById('modalExcelSerpientes');
+        if (window.bootstrap && bootstrap.Modal) {
+            bootstrap.Modal.getOrCreateInstance(modalEl).show();
+        }
+    }
+
+    // =========================================================
+    // 3. ÚLTIMAS PARTICIPACIONES Y STAFF TÉCNICO
+    // =========================================================
     function crearFilaParticipacionDOM(prefijo, datos = {}) {
         const tr = document.createElement('tr');
         tr.className = `participacion-${prefijo}-row`;
@@ -660,36 +1012,6 @@ $iconos_staff = [
 
     function agregarParticipacionSptV(datos = {}) {
         document.getElementById('participaciones-sptv-container').appendChild(crearFilaParticipacionDOM('sptv', datos));
-    }
-
-    function descargarPlantillaSerpientes(rama) {
-        const ejTorneo = (rama === 'femenil') ? 'RAN Rugby Championship Femenil' : 'RAN Rugby XVs Championship';
-        const ejRes    = (rama === 'femenil') ? 'Campeonas (1° Lugar)' : 'Victoria 45 - 14';
-        const csv = `\uFEFFAño / Fecha,Torneo / Competencia,Sede / País,Resultado / Posición\r\n2025,${ejTorneo},"Ciudad de México, México",${ejRes}\r\n2024,Test Match Internacional,"Kingston, Jamaica",Subcampeón (2° Lugar)\r\n`;
-
-        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `plantilla_participaciones_serpientes_${rama}.csv`;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        URL.revokeObjectURL(url);
-    }
-
-    function abrirModalExcelSerpientes(seccion, etiqueta) {
-        document.getElementById('inputSeccionSptExcel').value = seccion;
-        document.getElementById('lblSeccionSptExcel').textContent = etiqueta;
-        document.getElementById('archivoExcelSptInput').value = '';
-        const errBox = document.getElementById('errorModalExcelSpt');
-        errBox.classList.add('d-none');
-        errBox.textContent = '';
-
-        const modalEl = document.getElementById('modalExcelSerpientes');
-        if (window.bootstrap && bootstrap.Modal) {
-            bootstrap.Modal.getOrCreateInstance(modalEl).show();
-        }
     }
 
     document.getElementById('formExcelSerpientes').addEventListener('submit', async function (e) {
@@ -723,7 +1045,16 @@ $iconos_staff = [
                 credentials: 'same-origin'
             });
 
-            const data = await resp.json();
+            const rawText = await resp.text();
+            let data = null;
+            try {
+                data = JSON.parse(rawText);
+            } catch (parseErr) {
+                errBox.textContent = 'El servidor devolvió una respuesta inesperada al procesar el Excel.';
+                errBox.classList.remove('d-none');
+                return;
+            }
+
             if (!resp.ok || !data.ok) {
                 errBox.textContent = data.message || 'No se pudo procesar el archivo Excel.';
                 errBox.classList.remove('d-none');
@@ -731,13 +1062,20 @@ $iconos_staff = [
             }
 
             const seccion = document.getElementById('inputSeccionSptExcel').value;
-            const prefijo = (seccion === 'spt_femenil') ? 'sptf' : 'sptv';
-            const tbody = document.getElementById(`participaciones-${prefijo}-container`);
 
-            tbody.replaceChildren();
-            data.registros.forEach(reg => {
-                tbody.appendChild(crearFilaParticipacionDOM(prefijo, reg));
-            });
+            if (TABLAS_SERPIENTES.includes(seccion)) {
+                const jsonStr = JSON.stringify(data.registros);
+                const inputJson = document.getElementById(`json_${seccion}`);
+                if (inputJson) inputJson.value = jsonStr;
+                renderizarTablaSerpientesDesdeJson(seccion, jsonStr);
+            } else {
+                const prefijo = (seccion === 'spt_femenil') ? 'sptf' : 'sptv';
+                const tbody = document.getElementById(`participaciones-${prefijo}-container`);
+                tbody.replaceChildren();
+                data.registros.forEach(reg => {
+                    tbody.appendChild(crearFilaParticipacionDOM(prefijo, reg));
+                });
+            }
 
             const modalEl = document.getElementById('modalExcelSerpientes');
             if (window.bootstrap && bootstrap.Modal) {
@@ -755,57 +1093,13 @@ $iconos_staff = [
             alertaWrap.querySelector('.msg-spt-ok').textContent = data.message;
 
         } catch (err) {
-            errBox.textContent = 'Error de conexión al subir el archivo. Verifica tu red e intenta nuevamente.';
+            errBox.textContent = 'No fue posible conectar con el servidor. Intenta nuevamente.';
             errBox.classList.remove('d-none');
         } finally {
             btnSubmit.disabled = false;
             btnSubmit.innerHTML = htmlOriginal;
         }
     });
-
-    function agregarEquipoSptF() {
-        const container = document.getElementById('equipos-sptf-container');
-        const html = `
-            <div class="col-xl-3 col-lg-4 col-md-6 equipo-sptf-item">
-                <div class="bg-white p-3 border rounded shadow-sm h-100 position-relative border-top border-4 border-info">
-                    <button type="button" class="btn btn-sm btn-outline-danger position-absolute top-0 end-0 m-2" onclick="this.closest('.equipo-sptf-item').remove()" title="Eliminar equipo">
-                        <i class="bi bi-trash"></i>
-                    </button>
-                    <div class="mb-2 pe-4">
-                        <label class="form-label small fw-bold text-info mb-1">Nombre del Equipo</label>
-                        <input type="text" name="sptf_equipo_nombre[]" class="form-control form-control-sm fw-bold" placeholder="Ej. Pumas UNAM" required>
-                    </div>
-                    <div>
-                        <label class="form-label small fw-bold text-info mb-1">Estado / Ciudad</label>
-                        <input type="text" name="sptf_equipo_estado[]" class="form-control form-control-sm" placeholder="Ej. Ciudad de México" required>
-                    </div>
-                </div>
-            </div>
-        `;
-        container.insertAdjacentHTML('beforeend', html);
-    }
-
-    function agregarEquipoSptV() {
-        const container = document.getElementById('equipos-sptv-container');
-        const html = `
-            <div class="col-xl-3 col-lg-4 col-md-6 equipo-sptv-item">
-                <div class="bg-white p-3 border rounded shadow-sm h-100 position-relative border-top border-4 border-info">
-                    <button type="button" class="btn btn-sm btn-outline-danger position-absolute top-0 end-0 m-2" onclick="this.closest('.equipo-sptv-item').remove()" title="Eliminar equipo">
-                        <i class="bi bi-trash"></i>
-                    </button>
-                    <div class="mb-2 pe-4">
-                        <label class="form-label small fw-bold text-info mb-1">Nombre del Equipo</label>
-                        <input type="text" name="sptv_equipo_nombre[]" class="form-control form-control-sm fw-bold" placeholder="Ej. Black Thunder RC" required>
-                    </div>
-                    <div>
-                        <label class="form-label small fw-bold text-info mb-1">Estado / Ciudad</label>
-                        <input type="text" name="sptv_equipo_estado[]" class="form-control form-control-sm" placeholder="Ej. Ciudad de México" required>
-                    </div>
-                </div>
-            </div>
-        `;
-        container.insertAdjacentHTML('beforeend', html);
-    }
 
     function agregarStaffSptF() {
         const container = document.getElementById('staff-sptf-container');

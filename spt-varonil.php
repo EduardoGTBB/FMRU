@@ -14,12 +14,14 @@ if (session_status() === PHP_SESSION_NONE) {
 }
 
 require_once __DIR__ . '/admin/config/db.php';
+require_once __DIR__ . '/includes/seccion_nuestras_serpientes.php';
 global $db;
 
 $settings = $db->getAllSettings();
 
-// 1. Equipos Participantes (Dinámicos desde BD)
-$equipos_xvs = json_decode($settings['sptv_equipos'] ?? '[]', true) ?: [];
+// 1. Nuestras Serpientes XV y 7s (Dinámico desde BD)
+$serpientes_xv = json_decode($settings['sptv_serpientes_xv'] ?? '[]', true) ?: [];
+$serpientes_7s = json_decode($settings['sptv_serpientes_7s'] ?? '[]', true) ?: [];
 
 // 2. Staff Técnico (Dinámico desde BD)
 $staff = json_decode($settings['sptv_staff'] ?? '[]', true) ?: [];
@@ -48,8 +50,8 @@ if (!function_exists('renderizarBadgeParticipacion')) {
 
 $page_title = "Serpientes Varonil";
 
-include 'includes/head.php';
-include 'includes/navbar.php';
+include __DIR__ . '/includes/head.php';
+include __DIR__ . '/includes/navbar.php';
 ?>
 
     <!-- BANNER HERO DINÁMICO -->
@@ -77,39 +79,26 @@ include 'includes/navbar.php';
     <!-- CONTENIDO PRINCIPAL -->
     <main class="container my-5">
 
-        <!-- SECCIÓN: INTRODUCCIÓN (HTML ENRIQUECIDO) -->
+        <!-- SECCIÓN: INTRODUCCIÓN (HTML ENRIQUECIDO SANITIZADO) -->
         <section class="row mb-5 text-center">
             <div class="col-lg-8 mx-auto">
                 <div class="fs-5 text-muted" style="line-height: 1.8;">
-                    <?= $settings['sptv_intro'] ?? '<p>Conoce el recorrido internacional de nuestra Selección Nacional Varonil representando a México.</p>' ?>
+                    <?php
+                    $intro_sptv = $settings['sptv_intro'] ?? '<p>Conoce el recorrido internacional de nuestra Selección Nacional Varonil representando a México.</p>';
+                    echo function_exists('formatear_texto_publico') ? formatear_texto_publico($intro_sptv) : $intro_sptv;
+                    ?>
                 </div>
             </div>
         </section>
 
-        <!-- SECCIÓN: EQUIPOS PARTICIPANTES (DINÁMICO) -->
-        <?php if (!empty($equipos_xvs)): ?>
-        <section class="mb-5 pb-4 border-bottom">
-            <div class="row mb-4">
-                <div class="col-12">
-                    <h2 class="page-title">Nuestras Serpientes</h2>
-                </div>
-            </div>
-
-            <div class="row g-4">
-                <?php foreach ($equipos_xvs as $equipo): ?>
-                <div class="col-xl-3 col-lg-4 col-md-6 col-sm-6">
-                    <div class="team-card">
-                        <div class="team-logo-placeholder">
-                            <?= e($equipo['logo'] ?? mb_strtoupper(mb_substr($equipo['nombre'], 0, 1, 'UTF-8'), 'UTF-8')) ?>
-                        </div>
-                        <h4 class="team-name"><?= e($equipo['nombre']) ?></h4>
-                        <div class="team-state"><i class="bi bi-geo-alt-fill text-danger me-1"></i><?= e($equipo['estado']) ?></div>
-                    </div>
-                </div>
-                <?php endforeach; ?>
-            </div>
-        </section>
-        <?php endif; ?>
+        <!-- SECCIÓN: NUESTRAS SERPIENTES (TABLA XV Y TABLA 7S) -->
+        <?php
+        renderizarSeccionNuestrasSerpientes(
+            $serpientes_xv,
+            $serpientes_7s,
+            'Listado histórico oficial de todos los jugadores que han portado la camiseta nacional de Las Serpientes en XVs y 7s.'
+        );
+        ?>
 
         <!-- SECCIÓN: STAFF TÉCNICO (DINÁMICO) -->
         <?php if (!empty($staff)): ?>
@@ -125,7 +114,7 @@ include 'includes/navbar.php';
                 <div class="col-lg-4 col-md-6">
                     <div class="staff-card shadow-sm bg-white">
                         <div class="staff-icon">
-                            <i class="bi <?= e($miembro['icono'] ?? 'bi-person-badge-fill') ?>"></i>
+                            <i class="bi <?= e($miembro['icono'] ?? 'bi-person-badge-fill') ?>" aria-hidden="true"></i>
                         </div>
                         <div>
                             <div class="staff-role"><?= e($miembro['rol']) ?></div>
@@ -191,6 +180,6 @@ include 'includes/navbar.php';
     </main>
 
     <!-- FOOTER MODULAR -->
-    <?php include 'includes/footer.php'; ?>
+    <?php include __DIR__ . '/includes/footer.php'; ?>
 </body>
 </html>

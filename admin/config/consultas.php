@@ -76,6 +76,10 @@ class GestorConsultas {
         return (int)$this->pdo->query("SELECT COUNT(*) FROM fmru_partidos WHERE estado = 'PRÓXIMO PARTIDO'")->fetchColumn();
     }
 
+    public function contarClubesRegistrados(): int {
+        return (int)$this->pdo->query("SELECT COUNT(*) FROM fmru_clubes")->fetchColumn();
+    }
+
     public function contarDocumentosActivos(): int {
         return (int)$this->pdo->query("SELECT COUNT(*) FROM fmru_documentos WHERE activo = 1")->fetchColumn();
     }
@@ -87,18 +91,24 @@ class GestorConsultas {
         $sql = "SELECT
                     (SELECT COUNT(*) FROM fmru_noticias WHERE activo = 1 AND tipo != 'comunicado') AS noticias,
                     (SELECT COUNT(*) FROM fmru_partidos WHERE estado = 'PRÓXIMO PARTIDO') AS partidos,
+                    (SELECT COUNT(*) FROM fmru_clubes) AS clubes_total,
+                    (SELECT COUNT(*) FROM fmru_clubes WHERE activo = 1) AS clubes_activos,
+                    (SELECT COUNT(DISTINCT estado) FROM fmru_clubes WHERE activo = 1) AS clubes_estados,
                     (SELECT COUNT(*) FROM fmru_documentos WHERE activo = 1) AS documentos";
         $row = $this->pdo->query($sql)->fetch(PDO::FETCH_ASSOC) ?: [];
         return [
-            'noticias'   => (int)($row['noticias'] ?? 0),
-            'partidos'   => (int)($row['partidos'] ?? 0),
-            'documentos' => (int)($row['documentos'] ?? 0),
+            'noticias'       => (int)($row['noticias'] ?? 0),
+            'partidos'       => (int)($row['partidos'] ?? 0),
+            'clubes_total'   => (int)($row['clubes_total'] ?? 0),
+            'clubes_activos' => (int)($row['clubes_activos'] ?? 0),
+            'clubes_estados' => (int)($row['clubes_estados'] ?? 0),
+            'documentos'     => (int)($row['documentos'] ?? 0),
         ];
     }
 
     // ================== BANNERS ==================
     public function getBannersAdmin() {
-        return $this->pdo->query("SELECT id, titulo, subtitulo, imagen_url, orden, activo FROM fmru_banners ORDER BY orden ASC")->fetchAll(PDO::FETCH_ASSOC);
+        return $this->pdo->query("SELECT * FROM fmru_banners ORDER BY orden ASC")->fetchAll(PDO::FETCH_ASSOC);
     }
 
     public function getBannerById($id) {
@@ -131,14 +141,36 @@ class GestorConsultas {
         return $this->pdo->prepare("UPDATE fmru_banners SET orden = orden + 1 WHERE orden >= ?")->execute([(int)$orden]);
     }
 
-    public function insertBanner($titulo, $subtitulo, $imagen, $orden, $activo) {
-        return $this->pdo->prepare("INSERT INTO fmru_banners (titulo, subtitulo, imagen_url, orden, activo) VALUES (?, ?, ?, ?, ?)")
-            ->execute([$titulo, $subtitulo, $imagen, (int)$orden, (int)$activo]);
+    public function insertBanner($titulo, $subtitulo, $imagen, $orden, $activo, $enlace = '', $mostrar_boton = 0, $boton_texto = '') {
+        $sql = "INSERT INTO fmru_banners (titulo, subtitulo, imagen_url, enlace, mostrar_boton, boton_texto, orden, activo)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
+        return $this->pdo->prepare($sql)->execute([
+            $titulo,
+            $subtitulo,
+            $imagen,
+            $enlace !== '' ? $enlace : null,
+            (int)$mostrar_boton,
+            $boton_texto !== '' ? $boton_texto : null,
+            (int)$orden,
+            (int)$activo
+        ]);
     }
 
-    public function updateBanner($id, $titulo, $subtitulo, $imagen, $orden, $activo) {
-        return $this->pdo->prepare("UPDATE fmru_banners SET titulo = ?, subtitulo = ?, imagen_url = ?, orden = ?, activo = ? WHERE id = ?")
-            ->execute([$titulo, $subtitulo, $imagen, (int)$orden, (int)$activo, (int)$id]);
+    public function updateBanner($id, $titulo, $subtitulo, $imagen, $orden, $activo, $enlace = '', $mostrar_boton = 0, $boton_texto = '') {
+        $sql = "UPDATE fmru_banners
+                SET titulo = ?, subtitulo = ?, imagen_url = ?, enlace = ?, mostrar_boton = ?, boton_texto = ?, orden = ?, activo = ?
+                WHERE id = ?";
+        return $this->pdo->prepare($sql)->execute([
+            $titulo,
+            $subtitulo,
+            $imagen,
+            $enlace !== '' ? $enlace : null,
+            (int)$mostrar_boton,
+            $boton_texto !== '' ? $boton_texto : null,
+            (int)$orden,
+            (int)$activo,
+            (int)$id
+        ]);
     }
 
     public function eliminarBanner($id) {
@@ -329,7 +361,7 @@ class GestorConsultas {
     }
 
     public function getBannersActivos() {
-        return $this->pdo->query("SELECT id, titulo, subtitulo, imagen_url, orden FROM fmru_banners WHERE activo = 1 ORDER BY orden ASC")->fetchAll(PDO::FETCH_ASSOC);
+        return $this->pdo->query("SELECT * FROM fmru_banners WHERE activo = 1 ORDER BY orden ASC")->fetchAll(PDO::FETCH_ASSOC);
     }
 
     public function getSponsorsActivos() {
@@ -400,5 +432,68 @@ class GestorConsultas {
     public function eliminarDocumento($id) {
         $stmt = $this->pdo->prepare("DELETE FROM fmru_documentos WHERE id = ?");
         return $stmt->execute([(int)$id]);
+    }
+
+    // ================== CLUBES / EQUIPOS AFILIADOS ==================
+    public function getClubesAdmin(): array {
+        return $this->pdo->query("SELECT * FROM fmru_clubes ORDER BY nombre ASC, id ASC")->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    public function getClubesActivos(): array {
+        $sql = "SELECT id, nombre, nombre_corto, logo_url, foto_equipo_url, grupo_edad, rama,
+                       categoria, estado, entrenamiento, contacto_nombre, email, telefono,
+                       facebook, instagram, sitio_web, lat, lng
+                FROM fmru_clubes
+                WHERE activo = 1
+                ORDER BY nombre ASC";
+        return $this->pdo->query($sql)->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    public function getClubById(int $id) {
+        $stmt = $this->pdo->prepare("SELECT * FROM fmru_clubes WHERE id = ? LIMIT 1");
+        $stmt->execute([$id]);
+        return $stmt->fetch(PDO::FETCH_ASSOC);
+    }
+
+    public function getClubPublicoById(int $id) {
+        $stmt = $this->pdo->prepare("SELECT * FROM fmru_clubes WHERE id = ? AND activo = 1 LIMIT 1");
+        $stmt->execute([$id]);
+        return $stmt->fetch(PDO::FETCH_ASSOC);
+    }
+
+    public function insertClub(array $d): bool {
+        $sql = "INSERT INTO fmru_clubes
+                (codigo_externo, nombre, nombre_corto, logo_url, foto_equipo_url, grupo_edad, rama,
+                 categoria, estado, entrenamiento, contacto_nombre, email, telefono,
+                 facebook, instagram, sitio_web, lat, lng, activo)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+        return $this->pdo->prepare($sql)->execute([
+            $d['codigo_externo'], $d['nombre'], $d['nombre_corto'], $d['logo_url'], $d['foto_equipo_url'],
+            $d['grupo_edad'], $d['rama'], $d['categoria'], $d['estado'], $d['entrenamiento'],
+            $d['contacto_nombre'], $d['email'], $d['telefono'],
+            $d['facebook'], $d['instagram'], $d['sitio_web'],
+            $d['lat'], $d['lng'], (int)$d['activo']
+        ]);
+    }
+
+    public function updateClub(int $id, array $d): bool {
+        $sql = "UPDATE fmru_clubes
+                SET codigo_externo = ?, nombre = ?, nombre_corto = ?, logo_url = ?, foto_equipo_url = ?,
+                    grupo_edad = ?, rama = ?, categoria = ?, estado = ?, entrenamiento = ?,
+                    contacto_nombre = ?, email = ?, telefono = ?,
+                    facebook = ?, instagram = ?, sitio_web = ?, lat = ?, lng = ?, activo = ?
+                WHERE id = ?";
+        return $this->pdo->prepare($sql)->execute([
+            $d['codigo_externo'], $d['nombre'], $d['nombre_corto'], $d['logo_url'], $d['foto_equipo_url'],
+            $d['grupo_edad'], $d['rama'], $d['categoria'], $d['estado'], $d['entrenamiento'],
+            $d['contacto_nombre'], $d['email'], $d['telefono'],
+            $d['facebook'], $d['instagram'], $d['sitio_web'],
+            $d['lat'], $d['lng'], (int)$d['activo'], $id
+        ]);
+    }
+
+    public function eliminarClub(int $id): bool {
+        $stmt = $this->pdo->prepare("DELETE FROM fmru_clubes WHERE id = ?");
+        return $stmt->execute([$id]);
     }
 }

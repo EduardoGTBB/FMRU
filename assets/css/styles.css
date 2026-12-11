@@ -99,6 +99,131 @@ body {
 .btn-quiero-sponsor { background-color: transparent; border: 1px solid rgba(255,255,255,0.3); color: #ffffff; padding: 12px 30px; text-decoration: none; font-size: 14px; font-weight: 600; border-radius: 6px; transition: all 0.3s ease; display: inline-flex; align-items: center; gap: 10px; }
 .btn-quiero-sponsor:hover { background-color: rgba(255,255,255,0.1); border-color: #ffffff; color: #ffffff; }
 
+/* =========================================
+   BANNER HERO INTERACTIVO (CLIC TOTAL + ENCUADRE)
+   ========================================= */
+#heroCarousel .carousel-item {
+    height: clamp(420px, 65vh, 680px);
+    min-height: 420px;
+    background-color: var(--negro-nav);
+    overflow: hidden;
+}
+
+@media (max-width: 767.98px) {
+    #heroCarousel .carousel-item {
+        height: 52vh;
+        min-height: 340px;
+    }
+}
+
+/* Evita que diapositivas ocultas intercepten clics durante la animación fade */
+#heroCarousel .carousel-item:not(.active) {
+    pointer-events: none;
+}
+
+#heroCarousel .banner-slide-link {
+    display: block;
+    width: 100%;
+    height: 100%;
+    position: relative;
+}
+
+#heroCarousel a.banner-slide-link {
+    cursor: pointer;
+}
+
+#heroCarousel .banner-hero-img {
+    width: 100%;
+    height: 100% !important;
+    object-fit: cover;
+    object-position: center 28%;
+    transition: transform 0.55s ease;
+}
+
+#heroCarousel a.banner-slide-link:hover .banner-hero-img {
+    transform: scale(1.03);
+}
+
+#heroCarousel .banner-hero-caption {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, rgba(0, 0, 0, 0.38) 0%, rgba(0, 0, 0, 0.58) 100%);
+    z-index: 2;
+}
+
+#heroCarousel .banner-hero-title {
+    font-weight: 800 !important;
+    font-size: clamp(1.75rem, 4.5vw, 3.5rem);
+    max-width: 980px;
+    text-shadow: 0 3px 12px rgba(0, 0, 0, 0.45);
+}
+
+#heroCarousel .banner-hero-subtitle {
+    max-width: 780px;
+    text-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+}
+
+#heroCarousel .btn-banner-cta {
+    font-size: 0.95rem;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    border: 2px solid rgba(255, 255, 255, 0.15);
+    transition: transform 0.25s ease, background-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+/* Ilumina el botón al pasar el cursor sobre cualquier área del banner */
+#heroCarousel a.banner-slide-link:hover .btn-banner-cta {
+    background-color: var(--rojo-oscuro);
+    color: #ffffff;
+    transform: translateY(-2px);
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4) !important;
+}
+
+/* Botones circulares compactos para que las flechas no bloqueen el 30% lateral del banner */
+#heroCarousel .carousel-control-prev,
+#heroCarousel .carousel-control-next {
+    width: 48px;
+    height: 48px;
+    top: 50%;
+    bottom: auto;
+    transform: translateY(-50%);
+    border-radius: 50%;
+    background-color: rgba(0, 0, 0, 0.35);
+    z-index: 5;
+    opacity: 0.85;
+    transition: background-color 0.2s ease, opacity 0.2s ease;
+}
+
+#heroCarousel .carousel-control-prev {
+    left: 16px;
+}
+
+#heroCarousel .carousel-control-next {
+    right: 16px;
+}
+
+#heroCarousel .carousel-control-prev:hover,
+#heroCarousel .carousel-control-next:hover {
+    opacity: 1;
+    background-color: rgba(191, 35, 51, 0.85);
+}
+
+#heroCarousel .carousel-control-prev-icon,
+#heroCarousel .carousel-control-next-icon {
+    width: 1.35rem;
+    height: 1.35rem;
+}
+
+/* Mantiene clickeable el espacio alrededor de los indicadores inferiores */
+#heroCarousel .carousel-indicators {
+    z-index: 6;
+    pointer-events: none;
+    margin-bottom: 1.1rem;
+}
+
+#heroCarousel .carousel-indicators [data-bs-target] {
+    pointer-events: auto;
+}
 
 /* =========================================
    QUIÉNES SOMOS
@@ -124,12 +249,6 @@ body {
     opacity: 0.12; /* Opacidad sutil como marca de agua */
     z-index: 0; 
 }
-/*.institucional-header {
-    padding: 50px 0 60px;
-    width: 100%;
-    position: relative;
-    z-index: 1; 
-}*/
 .institucional-header {
     padding-top: 50px;
     padding-bottom: 60px;
@@ -560,7 +679,7 @@ body {
     transform: scale(1.1);
 }
 /* =========================================
-   NUEVO DISEÑO ÉLITE: COMPETENCIAS Y SERPIENTES
+            COMPETENCIAS Y SERPIENTES
    ========================================= */
 
 /* Glassmorphism (Efecto Cristal) para Heros */
@@ -961,4 +1080,307 @@ b, strong {
 
 .landing-accordion .accordion-button:focus {
     box-shadow: 0 0 0 0.2rem rgba(17, 100, 54, 0.18);
+}
+/* =========================================
+   HISTÓRICO: NUESTRAS SERPIENTES (XV Y 7S)
+   ========================================= */
+.serpientes-modality-card {
+    background-color: #ffffff;
+    border-radius: 14px;
+    box-shadow: 0 6px 22px rgba(0, 0, 0, 0.05);
+    border: 1px solid #e9ecef;
+    overflow: hidden;
+}
+
+.serpientes-modality-header {
+    background-color: #ffffff;
+    padding: 1.25rem 1.5rem;
+    border-bottom: 2px solid #f1f3f5;
+}
+
+.serpientes-modality-xv {
+    border-top: 5px solid var(--verde-principal);
+}
+
+.serpientes-modality-7s {
+    border-top: 5px solid var(--rojo-institucional);
+}
+
+.serpiente-num-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 38px;
+    height: 32px;
+    padding: 0 10px;
+    border-radius: 8px;
+    background-color: rgba(17, 100, 54, 0.1);
+    color: var(--verde-principal);
+    font-weight: 800;
+    font-size: 0.9rem;
+}
+
+.serpientes-modality-7s .serpiente-num-badge {
+    background-color: rgba(191, 35, 51, 0.1);
+    color: var(--rojo-institucional);
+}
+
+.serpiente-club-pill {
+    display: inline-block;
+    background-color: #f8f9fa;
+    border: 1px solid #dee2e6;
+    color: #343a40;
+    font-weight: 600;
+    font-size: 0.85rem;
+    padding: 4px 12px;
+    border-radius: 50px;
+}
+/* =========================================
+   DIRECTORIO DE CLUBES: ESCUDOS, SIGLAS Y FICHA
+   ========================================= */
+.club-logo-img {
+    width: 45px;
+    height: 45px;
+    object-fit: contain;
+    border-radius: 50%;
+    background-color: #ffffff;
+    border: 2px solid var(--verde-claro);
+    padding: 2px;
+}
+
+.club-logo-placeholder.is-siglas {
+    font-size: 0.72rem;
+    letter-spacing: -0.3px;
+}
+
+.club-name-btn:hover {
+    color: var(--verde-principal) !important;
+}
+
+.club-modal-logo {
+    width: 74px;
+    height: 74px;
+    object-fit: contain;
+    border-radius: 50%;
+    background-color: #ffffff;
+    border: 3px solid var(--verde-claro);
+    padding: 4px;
+}
+/* =========================================
+   POPUP ENRIQUECIDO DEL MAPA DE CLUBES (LEAFLET)
+   ========================================= */
+.fmru-map-popup .leaflet-popup-content-wrapper {
+    border-radius: 14px;
+    border-top: 4px solid var(--verde-principal);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.16);
+    padding: 2px;
+}
+
+.fmru-map-popup .leaflet-popup-content {
+    margin: 12px 14px;
+    font-family: 'Open Sans', Arial, sans-serif;
+    line-height: 1.4;
+}
+
+.fmru-popup-title {
+    font-weight: 800;
+    font-size: 0.96rem;
+    color: var(--azul-oscuro);
+    text-transform: uppercase;
+}
+
+.fmru-popup-state {
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: #6c757d;
+}
+
+.fmru-popup-cat {
+    background-color: rgba(17, 100, 54, 0.1);
+    color: var(--verde-principal);
+    border: 1px solid rgba(17, 100, 54, 0.22);
+    font-weight: 700;
+    font-size: 0.72rem;
+    padding: 4px 10px;
+}
+
+.fmru-popup-schedule {
+    background-color: #f8f9fa;
+    border: 1px solid #e9ecef;
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-size: 0.8rem;
+    color: #343a40;
+    font-weight: 600;
+}
+
+.fmru-popup-icon {
+    font-size: 1.05rem;
+    transition: transform 0.18s ease;
+    display: inline-flex;
+}
+
+.fmru-popup-icon:hover {
+    transform: scale(1.18);
+}
+
+.fmru-popup-btn {
+    background-color: var(--rojo-institucional);
+    color: #ffffff !important;
+    font-size: 0.74rem;
+    border: none;
+    transition: background-color 0.2s ease;
+}
+
+.fmru-popup-btn:hover {
+    background-color: var(--rojo-oscuro);
+    color: #ffffff !important;
+}
+.fmru-popup-contact {
+    font-size: 0.79rem;
+    padding: 4px 2px 0;
+    line-height: 1.3;
+}
+
+/* =========================================
+   VISOR IFRAME SPORTSPLUS (CALENDARIO Y STANDINGS)
+   ========================================= */
+.sp-iframe-viewport {
+    --sp-crop-top: 0px;
+    --sp-crop-bottom: 0px;
+    position: relative;
+    width: 100%;
+    height: 855px;
+    overflow: hidden;
+    background-color: #ffffff;
+    transition: height 0.3s ease;
+}
+
+/* Altura más compacta por defecto para Standings / Resultados */
+#resultados .sp-iframe-viewport {
+    height: 620px;
+}
+
+.sp-iframe-viewport.is-expanded,
+#resultados .sp-iframe-viewport.is-expanded {
+    height: 1120px;
+}
+
+.sp-iframe-loader {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    background-color: #f8f9fa;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+}
+
+.sp-iframe-element {
+    width: 100%;
+    margin-top: calc(var(--sp-crop-top) * -1);
+    height: calc(100% + var(--sp-crop-top) + var(--sp-crop-bottom));
+    border: 0;
+    display: block;
+    transition: margin-top 0.25s ease, height 0.25s ease;
+}
+
+/* Opción 1 (Recomendada): Elimina cabecera naranja superior + footer verde inferior */
+.sp-iframe-viewport.crop-both {
+    --sp-crop-top: 114px;
+    --sp-crop-bottom: 335px;
+}
+
+/* Opción 2: Elimina únicamente la cabecera naranja superior */
+.sp-iframe-viewport.crop-nav {
+    --sp-crop-top: 114px;
+    --sp-crop-bottom: 0px;
+}
+
+/* Opción 3: Muestra toda la página completa (con cabecera y footer) */
+.sp-iframe-viewport.crop-none {
+    --sp-crop-top: 0px;
+    --sp-crop-bottom: 0px;
+}
+
+@media (max-width: 991.98px) {
+    .sp-iframe-viewport {
+        height: 700px;
+    }
+    #resultados .sp-iframe-viewport {
+        height: 540px;
+    }
+    .sp-iframe-viewport.is-expanded,
+    #resultados .sp-iframe-viewport.is-expanded {
+        height: 980px;
+    }
+    .sp-iframe-viewport.crop-both {
+        --sp-crop-top: 72px;
+        --sp-crop-bottom: 345px;
+    }
+    .sp-iframe-viewport.crop-nav {
+        --sp-crop-top: 72px;
+    }
+}
+
+@media (max-width: 767.98px) {
+    /* En móvil las 3 columnas del footer de SportsPlus se apilan verticalmente */
+    .sp-iframe-viewport.crop-both {
+        --sp-crop-top: 72px;
+        --sp-crop-bottom: 490px;
+    }
+}
+
+/* =========================================
+   PÁGINA INDIVIDUAL DE CLUB / EQUIPO (equipo.php)
+   ========================================= */
+.equipo-hero-header {
+    background: linear-gradient(135deg, var(--verde-oscuro) 0%, var(--verde-principal) 65%, #167a43 100%);
+    border-bottom: 5px solid var(--verde-claro);
+}
+
+.equipo-hero-logo-wrap {
+    width: 108px;
+    height: 108px;
+    border-radius: 50%;
+    background-color: #ffffff;
+    border: 4px solid var(--verde-claro);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    padding: 6px;
+}
+
+.equipo-hero-logo-img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+
+.equipo-hero-siglas {
+    color: var(--verde-principal);
+    font-weight: 800;
+    font-size: 1.45rem;
+    letter-spacing: -0.5px;
+}
+
+.equipo-info-card {
+    border-top: 4px solid var(--verde-principal) !important;
+}
+
+.equipo-foto-showcase {
+    height: 300px;
+}
+
+@media (max-width: 767.98px) {
+    .equipo-foto-showcase {
+        height: 220px;
+    }
+}
+
+.club-row-main-link:hover .club-name-btn {
+    color: var(--verde-principal) !important;
+    text-decoration: underline;
 }

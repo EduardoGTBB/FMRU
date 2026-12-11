@@ -5,6 +5,9 @@ exigir_sesion_admin();
 require_once __DIR__ . '/config/db.php';
 global $db;
 
+// Bandera central para mostrar u ocultar la columna MVP (cambiar a true en el futuro si se requiere)
+$mostrar_columna_mvp = false;
+
 // Respaldo defensivo si aún no se pega la función en seguridad.php
 if (!function_exists('validar_url_externa_opcional')) {
     function validar_url_externa_opcional(string $url_raw, string $titulo_referencia = ''): string {
@@ -21,6 +24,117 @@ if (!function_exists('validar_url_externa_opcional')) {
         }
         return $url;
     }
+}
+
+/**
+ * Procesa y sanitiza bajo normas OWASP el histórico de campeones de cualquier pestaña.
+ */
+function procesar_historico_competencia_post(string $prefijo): array {
+    $h_temp = is_array($_POST["{$prefijo}_hist_temporada"] ?? null) ? $_POST["{$prefijo}_hist_temporada"] : [];
+    $h_camp = is_array($_POST["{$prefijo}_hist_campeon"] ?? null) ? $_POST["{$prefijo}_hist_campeon"] : [];
+    $h_sub  = is_array($_POST["{$prefijo}_hist_subcampeon"] ?? null) ? $_POST["{$prefijo}_hist_subcampeon"] : [];
+    $h_mvp  = is_array($_POST["{$prefijo}_hist_mvp"] ?? null) ? $_POST["{$prefijo}_hist_mvp"] : [];
+
+    $limpiar = static function ($val, int $max = 140): string {
+        $txt = strip_tags(trim((string)$val));
+        $txt = ltrim($txt, "=+@\t\r ");
+        return mb_substr($txt, 0, $max, 'UTF-8');
+    };
+
+    $resultado = [];
+    for ($i = 0, $total = count($h_temp); $i < $total; $i++) {
+        $temp_limpio = $limpiar($h_temp[$i] ?? '', 60);
+        if ($temp_limpio !== '') {
+            $camp_limpio = $limpiar($h_camp[$i] ?? '', 140);
+            $sub_limpio  = $limpiar($h_sub[$i] ?? '', 140);
+            $mvp_limpio  = $limpiar($h_mvp[$i] ?? '', 140);
+
+            $resultado[] = [
+                'temporada'  => $temp_limpio,
+                'campeon'    => $camp_limpio !== '' ? $camp_limpio : '-',
+                'subcampeon' => $sub_limpio !== '' ? $sub_limpio : '-',
+                'mvp'        => $mvp_limpio
+            ];
+        }
+    }
+
+    return $resultado;
+}
+
+/**
+ * Valida enlaces de botones CTA bajo normas OWASP:
+ * Permite URLs http/https externas, enlaces mailto: válidos y rutas internas relativas seguras (con o sin ancla #).
+ */
+function validar_enlace_cta_competencia(string $url_raw, string $referencia = ''): string {
+    $url = preg_replace('/[\x00-\x1F\x7F]+/', '', trim($url_raw)) ?? '';
+    if ($url === '' || $url === '#') {
+        return '';
+    }
+
+    if (preg_match('/^www\.[a-z0-9\-]+\.[a-z]{2,}/i', $url) === 1) {
+        $url = 'https://' . $url;
+    }
+
+    $url = str_replace(' ', '%20', $url);
+    if (strlen($url) > 500) {
+        throw new RuntimeException("El enlace en «{$referencia}» excede los 500 caracteres permitidos.");
+    }
+
+    // Permitir enlaces de correo electrónico válidos (mailto:correo@dominio.com)
+    if (stripos($url, 'mailto:') === 0) {
+        $correo = substr($url, 7);
+        if (filter_var($correo, FILTER_VALIDATE_EMAIL) !== false) {
+            return 'mailto:' . $correo;
+        }
+        throw new RuntimeException("El correo indicado en «{$referencia}» no tiene un formato válido.");
+    }
+
+    // Permitir rutas internas del portal y anclas (ej. documentos.php, jornadas.php, index.php#directorio-section)
+    $esquema = strtolower((string)parse_url($url, PHP_URL_SCHEME));
+    if (
+        $esquema === '' &&
+        !str_starts_with($url, '//') &&
+        !str_contains($url, '..') &&
+        !str_contains($url, ':') &&
+        !str_contains($url, '\\') &&
+        preg_match('/^(?:[a-zA-Z0-9_\-\/\.\?=&]+)?(?:#[a-zA-Z0-9_\-]+)?$/', $url) === 1
+    ) {
+        return $url;
+    }
+
+    // Si tiene protocolo, exigir http/https válido
+    return validar_url_externa_opcional($url, $referencia);
+}
+
+/**
+ * Empaqueta y sanitiza los textos, íconos y enlaces del bloque CTA inferior.
+ */
+function procesar_cta_competencia_post(string $prefijo, string $nombre_seccion): array {
+    $limpiar_icono = static function (string $ico, string $fallback): string {
+        $limpio = preg_replace('/[^a-zA-Z0-9\-]/', '', trim($ico)) ?? '';
+        return $limpio !== '' ? $limpio : $fallback;
+    };
+
+    $titulo     = mb_substr(recibir_post("{$prefijo}_cta_titulo"), 0, 160, 'UTF-8');
+    $texto      = mb_substr(recibir_post("{$prefijo}_cta_texto"), 0, 450, 'UTF-8');
+    $btn1_texto = mb_substr(recibir_post("{$prefijo}_cta_btn1_texto"), 0, 50, 'UTF-8');
+    $btn1_url   = validar_enlace_cta_competencia((string)($_POST["{$prefijo}_cta_btn1_url"] ?? ''), "{$nombre_seccion} (Botón 1)");
+    $btn1_icono = $limpiar_icono((string)($_POST["{$prefijo}_cta_btn1_icono"] ?? 'none'), 'none');
+
+    $btn2_texto = mb_substr(recibir_post("{$prefijo}_cta_btn2_texto"), 0, 50, 'UTF-8');
+    $btn2_url   = validar_enlace_cta_competencia((string)($_POST["{$prefijo}_cta_btn2_url"] ?? ''), "{$nombre_seccion} (Botón 2)");
+    $btn2_icono = $limpiar_icono((string)($_POST["{$prefijo}_cta_btn2_icono"] ?? 'none'), 'none');
+
+    return [
+        'titulo'     => $titulo,
+        'texto'      => $texto,
+        'btn1_texto' => $btn1_texto !== '' ? $btn1_texto : 'Ver más',
+        'btn1_url'   => $btn1_url,
+        'btn1_icono' => $btn1_icono,
+        'btn2_texto' => $btn2_texto !== '' ? $btn2_texto : 'Buscar Club',
+        'btn2_url'   => $btn2_url,
+        'btn2_icono' => $btn2_icono
+    ];
 }
 
 $custom_title = 'Gestión de Competencias';
@@ -76,22 +190,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             $db->updateSetting('xvsv_clubes', json_encode($clubes_nuevos, JSON_UNESCAPED_UNICODE));
 
-            $historico_xvsv_nuevo = [];
-            $hv_temp = is_array($_POST['xvsv_hist_temporada'] ?? null) ? $_POST['xvsv_hist_temporada'] : [];
-            $hv_camp = is_array($_POST['xvsv_hist_campeon'] ?? null) ? $_POST['xvsv_hist_campeon'] : [];
-            $hv_sub  = is_array($_POST['xvsv_hist_subcampeon'] ?? null) ? $_POST['xvsv_hist_subcampeon'] : [];
-            $hv_mvp  = is_array($_POST['xvsv_hist_mvp'] ?? null) ? $_POST['xvsv_hist_mvp'] : [];
-            for ($i = 0, $total = count($hv_temp); $i < $total; $i++) {
-                $temp_limpio = strip_tags(trim((string)$hv_temp[$i]));
-                if ($temp_limpio !== '') {
-                    $historico_xvsv_nuevo[] = [
-                        'temporada'  => $temp_limpio,
-                        'campeon'    => strip_tags(trim((string)($hv_camp[$i] ?? '-'))),
-                        'subcampeon' => strip_tags(trim((string)($hv_sub[$i] ?? '-'))),
-                        'mvp'        => strip_tags(trim((string)($hv_mvp[$i] ?? '-')))
-                    ];
-                }
-            }
+            $historico_xvsv_nuevo = procesar_historico_competencia_post('xvsv');
             $db->updateSetting('xvsv_historico', json_encode($historico_xvsv_nuevo, JSON_UNESCAPED_UNICODE));
 
             $archivos_a_borrar[] = reemplazar_imagen_setting($db, $settings_previos, 'xvsv_hero_img_file', 'xvsv_hero_img', 'assets/img/banner', 'xvsv');
@@ -119,22 +218,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             $db->updateSetting('xvsf_clubes', json_encode($clubes_nuevos, JSON_UNESCAPED_UNICODE));
 
-            $historico_xvsf_nuevo = [];
-            $hf_temp = is_array($_POST['xvsf_hist_temporada'] ?? null) ? $_POST['xvsf_hist_temporada'] : [];
-            $hf_camp = is_array($_POST['xvsf_hist_campeon'] ?? null) ? $_POST['xvsf_hist_campeon'] : [];
-            $hf_sub  = is_array($_POST['xvsf_hist_subcampeon'] ?? null) ? $_POST['xvsf_hist_subcampeon'] : [];
-            $hf_mvp  = is_array($_POST['xvsf_hist_mvp'] ?? null) ? $_POST['xvsf_hist_mvp'] : [];
-            for ($i = 0, $total = count($hf_temp); $i < $total; $i++) {
-                $temp_limpio = strip_tags(trim((string)$hf_temp[$i]));
-                if ($temp_limpio !== '') {
-                    $historico_xvsf_nuevo[] = [
-                        'temporada'  => $temp_limpio,
-                        'campeon'    => strip_tags(trim((string)($hf_camp[$i] ?? '-'))),
-                        'subcampeon' => strip_tags(trim((string)($hf_sub[$i] ?? '-'))),
-                        'mvp'        => strip_tags(trim((string)($hf_mvp[$i] ?? '-')))
-                    ];
-                }
-            }
+            $historico_xvsf_nuevo = procesar_historico_competencia_post('xvsf');
             $db->updateSetting('xvsf_historico', json_encode($historico_xvsf_nuevo, JSON_UNESCAPED_UNICODE));
 
             $archivos_a_borrar[] = reemplazar_imagen_setting($db, $settings_previos, 'xvsf_hero_img_file', 'xvsf_hero_img', 'assets/img/banner', 'xvsf');
@@ -203,6 +287,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             $db->updateSetting('go_tarjetas', json_encode($variantes_nuevas, JSON_UNESCAPED_UNICODE));
 
+            /*$historico_go_nuevo = procesar_historico_competencia_post('go');
+            $db->updateSetting('go_historico', json_encode($historico_go_nuevo, JSON_UNESCAPED_UNICODE));*/
+
+            $cta_go_nuevo = procesar_cta_competencia_post('go', 'Game On');
+            $db->updateSetting('go_cta', json_encode($cta_go_nuevo, JSON_UNESCAPED_UNICODE));
+
             $archivos_a_borrar[] = reemplazar_imagen_setting($db, $settings_previos, 'go_hero_img_file', 'go_hero_img', 'assets/img/banner', 'gameon');
         }
 
@@ -238,6 +328,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             $db->updateSetting('r7s_tarjetas', json_encode($tarjetas_r7s_nuevas, JSON_UNESCAPED_UNICODE));
 
+            /*$historico_r7s_nuevo = procesar_historico_competencia_post('r7s');
+            $db->updateSetting('r7s_historico', json_encode($historico_r7s_nuevo, JSON_UNESCAPED_UNICODE));*/
+
+            $cta_r7s_nuevo = procesar_cta_competencia_post('r7s', 'Rugby 7s');
+            $db->updateSetting('r7s_cta', json_encode($cta_r7s_nuevo, JSON_UNESCAPED_UNICODE));
+
             $archivos_a_borrar[] = reemplazar_imagen_setting($db, $settings_previos, 'r7s_hero_img_file', 'r7s_hero_img', 'assets/img/banner', 'r7s');
         }
 
@@ -271,8 +367,36 @@ try {
     $clubes_xvsv       = json_decode($settings['xvsv_clubes'] ?? '[]', true) ?: [];
     $historico_xvsf    = json_decode($settings['xvsf_historico'] ?? ($settings['sptf_historico'] ?? '[]'), true) ?: [];
     $historico_xvsv    = json_decode($settings['xvsv_historico'] ?? '[]', true) ?: [];
+    $historico_go      = json_decode($settings['go_historico'] ?? '[]', true) ?: [];
+    $historico_r7s     = json_decode($settings['r7s_historico'] ?? '[]', true) ?: [];
     $tarjetas_gameon   = json_decode($settings['go_tarjetas'] ?? '[]', true) ?: [];
     $tarjetas_r7s      = json_decode($settings['r7s_tarjetas'] ?? '[]', true) ?: [];
+
+    $default_cta_go = [
+        'titulo'     => '¡No dejes que el juego se detenga!',
+        'texto'      => 'Descarga el manual completo de adaptaciones de Game On o busca un club cerca de ti para empezar a jugar hoy mismo.',
+        'btn1_texto' => 'Descargar Manual',
+        'btn1_url'   => 'documentos.php',
+        'btn1_icono' => 'bi-download',
+        'btn2_texto' => 'Buscar Club',
+        'btn2_url'   => 'index.php#directorio-section',
+        'btn2_icono' => 'none'
+    ];
+
+    $default_cta_r7s = [
+        'titulo'     => '¿Listo para competir en el circuito de 7s?',
+        'texto'      => 'Consulta el calendario de torneos oficiales o encuentra un club afiliado cerca de ti para sumarte a la acción.',
+        'btn1_texto' => 'Ver Jornadas',
+        'btn1_url'   => 'jornadas.php',
+        'btn1_icono' => 'bi-calendar-event',
+        'btn2_texto' => 'Buscar Club',
+        'btn2_url'   => 'index.php#directorio-section',
+        'btn2_icono' => 'none'
+    ];
+
+    $cta_gameon = array_merge($default_cta_go, json_decode($settings['go_cta'] ?? '', true) ?: []);
+    $cta_r7s    = array_merge($default_cta_r7s, json_decode($settings['r7s_cta'] ?? '', true) ?: []);
+
 } catch (Throwable $e) {
     die('Error al cargar datos.');
 }
@@ -289,6 +413,19 @@ $iconos_competencias = [
     'bi-stopwatch-fill'        => 'Tiempo Flexible',
     'bi-globe-americas'        => 'Internacional'
 ];
+
+$iconos_cta = [
+    'none'                  => 'Sin ícono',
+    'bi-download'           => 'Descarga (Manual / Archivo)',
+    'bi-calendar-event'     => 'Calendario (Jornadas / Fechas)',
+    'bi-file-earmark-pdf'   => 'Documento PDF',
+    'bi-box-arrow-up-right' => 'Enlace Externo',
+    'bi-search'             => 'Buscar / Directorio',
+    'bi-envelope-fill'      => 'Correo Electrónico',
+    'bi-whatsapp'           => 'WhatsApp',
+    'bi-arrow-right-circle' => 'Flecha Derecha'
+];
+
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -338,7 +475,9 @@ $iconos_competencias = [
                 <div class="card-body p-4 p-md-5 bg-light">
                     <div class="tab-content">
 
-                        <!-- PESTAÑA 1: XVs VARONIL -->
+                        <!-- =========================================================
+                             PESTAÑA 1: XVs VARONIL
+                             ========================================================= -->
                         <div class="tab-pane fade <?= $tab_activa === 'xvs_varonil' ? 'show active' : '' ?>" id="xvs_v" role="tabpanel">
                             <form method="POST" action="" enctype="multipart/form-data">
                                 <?= csrf_campo() ?>
@@ -423,9 +562,11 @@ $iconos_competencias = [
                                         <thead class="table-light small text-uppercase">
                                             <tr>
                                                 <th style="min-width: 150px;">Temporada</th>
-                                                <th style="min-width: 200px;">Campeón (1er Lugar)</th>
-                                                <th style="min-width: 200px;">Subcampeón (2do Lugar)</th>
-                                                <th style="min-width: 200px;">Jugador Destacado (MVP)</th>
+                                                <th style="min-width: 220px;">Campeón (1er Lugar)</th>
+                                                <th style="min-width: 220px;">Subcampeón (2do Lugar)</th>
+                                                <?php if ($mostrar_columna_mvp): ?>
+                                                    <th style="min-width: 200px;">Jugador Destacado (MVP)</th>
+                                                <?php endif; ?>
                                                 <th class="text-center" style="width: 60px;">Acción</th>
                                             </tr>
                                         </thead>
@@ -434,8 +575,15 @@ $iconos_competencias = [
                                             <tr class="historico-xvsv-row">
                                                 <td><input type="text" name="xvsv_hist_temporada[]" class="form-control form-control-sm fw-bold" value="<?= e($hist['temporada'] ?? '') ?>" required></td>
                                                 <td><input type="text" name="xvsv_hist_campeon[]" class="form-control form-control-sm" value="<?= e($hist['campeon'] ?? '') ?>" required></td>
-                                                <td><input type="text" name="xvsv_hist_subcampeon[]" class="form-control form-control-sm" value="<?= e($hist['subcampeon'] ?? '') ?>" required></td>
-                                                <td><input type="text" name="xvsv_hist_mvp[]" class="form-control form-control-sm" value="<?= e($hist['mvp'] ?? '') ?>" required></td>
+                                                <td>
+                                                    <input type="text" name="xvsv_hist_subcampeon[]" class="form-control form-control-sm" value="<?= e($hist['subcampeon'] ?? '') ?>" required>
+                                                    <?php if (!$mostrar_columna_mvp): ?>
+                                                        <input type="hidden" name="xvsv_hist_mvp[]" value="<?= e($hist['mvp'] ?? '') ?>">
+                                                    <?php endif; ?>
+                                                </td>
+                                                <?php if ($mostrar_columna_mvp): ?>
+                                                    <td><input type="text" name="xvsv_hist_mvp[]" class="form-control form-control-sm" value="<?= e($hist['mvp'] ?? '') ?>"></td>
+                                                <?php endif; ?>
                                                 <td class="text-center">
                                                     <button type="button" class="btn btn-sm btn-outline-danger" onclick="this.closest('tr').remove()" title="Eliminar fila"><i class="bi bi-trash"></i></button>
                                                 </td>
@@ -453,7 +601,9 @@ $iconos_competencias = [
                             </form>
                         </div>
 
-                        <!-- PESTAÑA 2: XVs FEMENIL -->
+                        <!-- =========================================================
+                             PESTAÑA 2: XVs FEMENIL
+                             ========================================================= -->
                         <div class="tab-pane fade <?= $tab_activa === 'xvs_femenil' ? 'show active' : '' ?>" id="xvs_f" role="tabpanel">
                             <form method="POST" action="" enctype="multipart/form-data">
                                 <?= csrf_campo() ?>
@@ -538,9 +688,11 @@ $iconos_competencias = [
                                         <thead class="table-light small text-uppercase">
                                             <tr>
                                                 <th style="min-width: 150px;">Temporada</th>
-                                                <th style="min-width: 200px;">Campeón (1er Lugar)</th>
-                                                <th style="min-width: 200px;">Subcampeón (2do Lugar)</th>
-                                                <th style="min-width: 200px;">Jugadora Destacada (MVP)</th>
+                                                <th style="min-width: 220px;">Campeón (1er Lugar)</th>
+                                                <th style="min-width: 220px;">Subcampeón (2do Lugar)</th>
+                                                <?php if ($mostrar_columna_mvp): ?>
+                                                    <th style="min-width: 200px;">Jugadora Destacada (MVP)</th>
+                                                <?php endif; ?>
                                                 <th class="text-center" style="width: 60px;">Acción</th>
                                             </tr>
                                         </thead>
@@ -549,8 +701,15 @@ $iconos_competencias = [
                                             <tr class="historico-xvsf-row">
                                                 <td><input type="text" name="xvsf_hist_temporada[]" class="form-control form-control-sm fw-bold" value="<?= e($hist['temporada'] ?? '') ?>" required></td>
                                                 <td><input type="text" name="xvsf_hist_campeon[]" class="form-control form-control-sm" value="<?= e($hist['campeon'] ?? '') ?>" required></td>
-                                                <td><input type="text" name="xvsf_hist_subcampeon[]" class="form-control form-control-sm" value="<?= e($hist['subcampeon'] ?? '') ?>" required></td>
-                                                <td><input type="text" name="xvsf_hist_mvp[]" class="form-control form-control-sm" value="<?= e($hist['mvp'] ?? '') ?>" required></td>
+                                                <td>
+                                                    <input type="text" name="xvsf_hist_subcampeon[]" class="form-control form-control-sm" value="<?= e($hist['subcampeon'] ?? '') ?>" required>
+                                                    <?php if (!$mostrar_columna_mvp): ?>
+                                                        <input type="hidden" name="xvsf_hist_mvp[]" value="<?= e($hist['mvp'] ?? '') ?>">
+                                                    <?php endif; ?>
+                                                </td>
+                                                <?php if ($mostrar_columna_mvp): ?>
+                                                    <td><input type="text" name="xvsf_hist_mvp[]" class="form-control form-control-sm" value="<?= e($hist['mvp'] ?? '') ?>"></td>
+                                                <?php endif; ?>
                                                 <td class="text-center">
                                                     <button type="button" class="btn btn-sm btn-outline-danger" onclick="this.closest('tr').remove()" title="Eliminar fila"><i class="bi bi-trash"></i></button>
                                                 </td>
@@ -568,7 +727,9 @@ $iconos_competencias = [
                             </form>
                         </div>
 
-                        <!-- PESTAÑA 3: ESTUDIANTILES -->
+                        <!-- =========================================================
+                             PESTAÑA 3: ESTUDIANTILES
+                             ========================================================= -->
                         <div class="tab-pane fade <?= $tab_activa === 'escolares' ? 'show active' : '' ?>" id="escolares" role="tabpanel">
                             <form method="POST" action="" enctype="multipart/form-data">
                                 <?= csrf_campo() ?>
@@ -651,7 +812,9 @@ $iconos_competencias = [
                             </form>
                         </div>
 
-                        <!-- PESTAÑA 4: GAME ON -->
+                        <!-- =========================================================
+                             PESTAÑA 4: GAME ON
+                             ========================================================= -->
                         <div class="tab-pane fade <?= $tab_activa === 'gameon' ? 'show active' : '' ?>" id="gameon" role="tabpanel">
                             <form method="POST" action="" enctype="multipart/form-data">
                                 <?= csrf_campo() ?>
@@ -735,6 +898,136 @@ $iconos_competencias = [
                                     <?php endforeach; ?>
                                 </div>
 
+                                <!-- 4. HISTÓRICO DE CAMPEONES (GAME ON) -->
+                                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4 border-bottom pb-2">
+                                    <h5 class="fw-bold text-dark mb-0"><i class="bi bi-trophy-fill text-warning me-2"></i>4. Histórico de Campeones</h5>
+                                    <div class="d-flex flex-wrap gap-2">
+                                        <button type="button" class="btn btn-sm btn-outline-secondary" onclick="descargarPlantillaExcel('gameon')" title="Descargar formato ejemplo para Excel">
+                                            <i class="bi bi-download me-1"></i> Plantilla Excel
+                                        </button>
+                                        <button type="button" class="btn btn-sm btn-success fw-bold" style="background-color: #116436; border-color: #116436;" onclick="abrirModalExcel('gameon', 'Game On')">
+                                            <i class="bi bi-file-earmark-excel-fill me-1"></i> Subir Excel (.xlsx / .csv)
+                                        </button>
+                                        <button type="button" class="btn btn-sm btn-outline-dark fw-bold" onclick="agregarHistoricoGameOn()">
+                                            <i class="bi bi-plus-lg me-1"></i> Añadir Registro
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div class="table-responsive bg-white rounded border shadow-sm mb-5">
+                                    <table class="table table-bordered align-middle mb-0">
+                                        <thead class="table-light small text-uppercase">
+                                            <tr>
+                                                <th style="min-width: 150px;">Temporada</th>
+                                                <th style="min-width: 220px;">Campeón (1er Lugar)</th>
+                                                <th style="min-width: 220px;">Subcampeón (2do Lugar)</th>
+                                                <?php if ($mostrar_columna_mvp): ?>
+                                                    <th style="min-width: 200px;">Jugador Destacado (MVP)</th>
+                                                <?php endif; ?>
+                                                <th class="text-center" style="width: 60px;">Acción</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="historico-go-container">
+                                            <?php foreach ($historico_go as $hist): ?>
+                                            <tr class="historico-go-row">
+                                                <td><input type="text" name="go_hist_temporada[]" class="form-control form-control-sm fw-bold" value="<?= e($hist['temporada'] ?? '') ?>" required></td>
+                                                <td><input type="text" name="go_hist_campeon[]" class="form-control form-control-sm" value="<?= e($hist['campeon'] ?? '') ?>" required></td>
+                                                <td>
+                                                    <input type="text" name="go_hist_subcampeon[]" class="form-control form-control-sm" value="<?= e($hist['subcampeon'] ?? '') ?>" required>
+                                                    <?php if (!$mostrar_columna_mvp): ?>
+                                                        <input type="hidden" name="go_hist_mvp[]" value="<?= e($hist['mvp'] ?? '') ?>">
+                                                    <?php endif; ?>
+                                                </td>
+                                                <?php if ($mostrar_columna_mvp): ?>
+                                                    <td><input type="text" name="go_hist_mvp[]" class="form-control form-control-sm" value="<?= e($hist['mvp'] ?? '') ?>"></td>
+                                                <?php endif; ?>
+                                                <td class="text-center">
+                                                    <button type="button" class="btn btn-sm btn-outline-danger" onclick="this.closest('tr').remove()" title="Eliminar fila"><i class="bi bi-trash"></i></button>
+                                                </td>
+                                            </tr>
+                                            <?php endforeach; ?>
+                                        </tbody>
+                                    </table>
+                                </div>
+
+
+                                <!-- 5. LLAMADA A LA ACCIÓN INFERIOR (GAME ON) -->
+                                <h5 class="fw-bold text-dark mb-4 border-bottom pb-2">
+                                    <i class="bi bi-megaphone-fill text-danger me-2"></i>5. Bloque Inferior y Botones de Acción
+                                </h5>
+                                <div class="bg-white p-4 rounded-3 border shadow-sm mb-5">
+                                    <div class="row g-3 mb-4">
+                                        <div class="col-md-5">
+                                            <label class="form-label fw-bold">Título del Recuadro</label>
+                                            <input type="text" name="go_cta_titulo" class="form-control fw-bold" maxlength="160" value="<?= e($cta_gameon['titulo']) ?>" placeholder="Ej. ¡No dejes que el juego se detenga!">
+                                        </div>
+                                        <div class="col-md-7">
+                                            <label class="form-label fw-bold">Texto Descriptivo</label>
+                                            <textarea name="go_cta_texto" class="form-control" rows="2" maxlength="450" placeholder="Descripción debajo del título..."><?= e($cta_gameon['texto']) ?></textarea>
+                                        </div>
+                                    </div>
+
+                                    <div class="row g-4">
+                                        <!-- Botón 1 (Rojo Principal) -->
+                                        <div class="col-lg-6">
+                                            <div class="p-3 bg-light rounded border border-top border-4 border-danger h-100">
+                                                <div class="fw-bold text-danger small text-uppercase mb-3">
+                                                    <i class="bi bi-1-circle-fill me-1"></i>Botón Principal (Rojo)
+                                                </div>
+                                                <div class="row g-2 mb-2">
+                                                    <div class="col-sm-7">
+                                                        <label class="form-label small fw-bold text-muted mb-1">Texto del Botón</label>
+                                                        <input type="text" name="go_cta_btn1_texto" class="form-control form-control-sm fw-bold" maxlength="50" value="<?= e($cta_gameon['btn1_texto']) ?>" placeholder="Ej. Descargar Manual">
+                                                    </div>
+                                                    <div class="col-sm-5">
+                                                        <label class="form-label small fw-bold text-muted mb-1">Ícono</label>
+                                                        <select name="go_cta_btn1_icono" class="form-select form-select-sm">
+                                                            <?php foreach ($iconos_cta as $clase => $etiqueta): ?>
+                                                                <option value="<?= e($clase) ?>" <?= ($cta_gameon['btn1_icono'] ?? '') === $clase ? 'selected' : '' ?>><?= e($etiqueta) ?></option>
+                                                            <?php endforeach; ?>
+                                                        </select>
+                                                    </div>
+                                                </div>
+                                                <div>
+                                                    <label class="form-label small fw-bold text-muted mb-1">Enlace / Link (Vacío = ocultar botón)</label>
+                                                    <input type="text" name="go_cta_btn1_url" class="form-control form-control-sm js-cta-url" maxlength="500" value="<?= e($cta_gameon['btn1_url']) ?>" placeholder="Ej. documentos.php o https://...">
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <!-- Botón 2 (Contorno Oscuro) -->
+                                        <div class="col-lg-6">
+                                            <div class="p-3 bg-light rounded border border-top border-4 border-dark h-100">
+                                                <div class="fw-bold text-dark small text-uppercase mb-3">
+                                                    <i class="bi bi-2-circle-fill me-1"></i>Botón Secundario (Borde Oscuro)
+                                                </div>
+                                                <div class="row g-2 mb-2">
+                                                    <div class="col-sm-7">
+                                                        <label class="form-label small fw-bold text-muted mb-1">Texto del Botón</label>
+                                                        <input type="text" name="go_cta_btn2_texto" class="form-control form-control-sm fw-bold" maxlength="50" value="<?= e($cta_gameon['btn2_texto']) ?>" placeholder="Ej. Buscar Club">
+                                                    </div>
+                                                    <div class="col-sm-5">
+                                                        <label class="form-label small fw-bold text-muted mb-1">Ícono</label>
+                                                        <select name="go_cta_btn2_icono" class="form-select form-select-sm">
+                                                            <?php foreach ($iconos_cta as $clase => $etiqueta): ?>
+                                                                <option value="<?= e($clase) ?>" <?= ($cta_gameon['btn2_icono'] ?? 'none') === $clase ? 'selected' : '' ?>><?= e($etiqueta) ?></option>
+                                                            <?php endforeach; ?>
+                                                        </select>
+                                                    </div>
+                                                </div>
+                                                <div>
+                                                    <label class="form-label small fw-bold text-muted mb-1">Enlace / Link (Vacío = ocultar botón)</label>
+                                                    <input type="text" name="go_cta_btn2_url" class="form-control form-control-sm js-cta-url" maxlength="500" value="<?= e($cta_gameon['btn2_url']) ?>" placeholder="Ej. index.php#directorio-section o https://...">
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="form-text mt-3">
+                                        Acepta enlaces externos (<code>https://...</code>) o páginas internas del sitio (<code>documentos.php</code>, <code>jornadas.php</code>, <code>index.php#directorio-section</code>).
+                                    </div>
+                                </div>
+
+
                                 <div class="text-center mt-5 mb-3">
                                     <button type="submit" class="btn btn-primary px-5 py-3 shadow-lg fs-5" style="background-color: #116436; border-color: #116436; border-radius: 50px;">
                                         <i class="bi bi-save me-2"></i> Guardar Game On
@@ -743,7 +1036,9 @@ $iconos_competencias = [
                             </form>
                         </div>
 
-                        <!-- PESTAÑA 5: RUGBY 7S -->
+                        <!-- =========================================================
+                             PESTAÑA 5: RUGBY 7S
+                             ========================================================= -->
                         <div class="tab-pane fade <?= $tab_activa === 'rugby7s' ? 'show active' : '' ?>" id="rugby7s" role="tabpanel">
                             <form method="POST" action="" enctype="multipart/form-data">
                                 <?= csrf_campo() ?>
@@ -827,6 +1122,134 @@ $iconos_competencias = [
                                     <?php endforeach; ?>
                                 </div>
 
+                                <!-- 4. HISTÓRICO DE CAMPEONES (RUGBY 7S) -->
+                                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4 border-bottom pb-2">
+                                    <h5 class="fw-bold text-dark mb-0"><i class="bi bi-trophy-fill text-warning me-2"></i>4. Histórico de Campeones</h5>
+                                    <div class="d-flex flex-wrap gap-2">
+                                        <button type="button" class="btn btn-sm btn-outline-secondary" onclick="descargarPlantillaExcel('rugby7s')" title="Descargar formato ejemplo para Excel">
+                                            <i class="bi bi-download me-1"></i> Plantilla Excel
+                                        </button>
+                                        <button type="button" class="btn btn-sm btn-success fw-bold" style="background-color: #116436; border-color: #116436;" onclick="abrirModalExcel('rugby7s', 'Rugby 7s')">
+                                            <i class="bi bi-file-earmark-excel-fill me-1"></i> Subir Excel (.xlsx / .csv)
+                                        </button>
+                                        <button type="button" class="btn btn-sm btn-outline-dark fw-bold" onclick="agregarHistoricoR7s()">
+                                            <i class="bi bi-plus-lg me-1"></i> Añadir Registro
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div class="table-responsive bg-white rounded border shadow-sm mb-5">
+                                    <table class="table table-bordered align-middle mb-0">
+                                        <thead class="table-light small text-uppercase">
+                                            <tr>
+                                                <th style="min-width: 150px;">Temporada</th>
+                                                <th style="min-width: 220px;">Campeón (1er Lugar)</th>
+                                                <th style="min-width: 220px;">Subcampeón (2do Lugar)</th>
+                                                <?php if ($mostrar_columna_mvp): ?>
+                                                    <th style="min-width: 200px;">Jugador Destacado (MVP)</th>
+                                                <?php endif; ?>
+                                                <th class="text-center" style="width: 60px;">Acción</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="historico-r7s-container">
+                                            <?php foreach ($historico_r7s as $hist): ?>
+                                            <tr class="historico-r7s-row">
+                                                <td><input type="text" name="r7s_hist_temporada[]" class="form-control form-control-sm fw-bold" value="<?= e($hist['temporada'] ?? '') ?>" required></td>
+                                                <td><input type="text" name="r7s_hist_campeon[]" class="form-control form-control-sm" value="<?= e($hist['campeon'] ?? '') ?>" required></td>
+                                                <td>
+                                                    <input type="text" name="r7s_hist_subcampeon[]" class="form-control form-control-sm" value="<?= e($hist['subcampeon'] ?? '') ?>" required>
+                                                    <?php if (!$mostrar_columna_mvp): ?>
+                                                        <input type="hidden" name="r7s_hist_mvp[]" value="<?= e($hist['mvp'] ?? '') ?>">
+                                                    <?php endif; ?>
+                                                </td>
+                                                <?php if ($mostrar_columna_mvp): ?>
+                                                    <td><input type="text" name="r7s_hist_mvp[]" class="form-control form-control-sm" value="<?= e($hist['mvp'] ?? '') ?>"></td>
+                                                <?php endif; ?>
+                                                <td class="text-center">
+                                                    <button type="button" class="btn btn-sm btn-outline-danger" onclick="this.closest('tr').remove()" title="Eliminar fila"><i class="bi bi-trash"></i></button>
+                                                </td>
+                                            </tr>
+                                            <?php endforeach; ?>
+                                        </tbody>
+                                    </table>
+                                </div>
+
+                                <!-- 5. LLAMADA A LA ACCIÓN INFERIOR (RUGBY 7S) -->
+                                <h5 class="fw-bold text-dark mb-4 border-bottom pb-2">
+                                    <i class="bi bi-megaphone-fill text-danger me-2"></i>5. Bloque Inferior y Botones de Acción
+                                </h5>
+                                <div class="bg-white p-4 rounded-3 border shadow-sm mb-5">
+                                    <div class="row g-3 mb-4">
+                                        <div class="col-md-5">
+                                            <label class="form-label fw-bold">Título del Recuadro</label>
+                                            <input type="text" name="r7s_cta_titulo" class="form-control fw-bold" maxlength="160" value="<?= e($cta_r7s['titulo']) ?>" placeholder="Ej. ¿Listo para competir en el circuito de 7s?">
+                                        </div>
+                                        <div class="col-md-7">
+                                            <label class="form-label fw-bold">Texto Descriptivo</label>
+                                            <textarea name="r7s_cta_texto" class="form-control" rows="2" maxlength="450" placeholder="Descripción debajo del título..."><?= e($cta_r7s['texto']) ?></textarea>
+                                        </div>
+                                    </div>
+
+                                    <div class="row g-4">
+                                        <!-- Botón 1 (Rojo Principal) -->
+                                        <div class="col-lg-6">
+                                            <div class="p-3 bg-light rounded border border-top border-4 border-danger h-100">
+                                                <div class="fw-bold text-danger small text-uppercase mb-3">
+                                                    <i class="bi bi-1-circle-fill me-1"></i>Botón Principal (Rojo)
+                                                </div>
+                                                <div class="row g-2 mb-2">
+                                                    <div class="col-sm-7">
+                                                        <label class="form-label small fw-bold text-muted mb-1">Texto del Botón</label>
+                                                        <input type="text" name="r7s_cta_btn1_texto" class="form-control form-control-sm fw-bold" maxlength="50" value="<?= e($cta_r7s['btn1_texto']) ?>" placeholder="Ej. Ver Jornadas">
+                                                    </div>
+                                                    <div class="col-sm-5">
+                                                        <label class="form-label small fw-bold text-muted mb-1">Ícono</label>
+                                                        <select name="r7s_cta_btn1_icono" class="form-select form-select-sm">
+                                                            <?php foreach ($iconos_cta as $clase => $etiqueta): ?>
+                                                                <option value="<?= e($clase) ?>" <?= ($cta_r7s['btn1_icono'] ?? '') === $clase ? 'selected' : '' ?>><?= e($etiqueta) ?></option>
+                                                            <?php endforeach; ?>
+                                                        </select>
+                                                    </div>
+                                                </div>
+                                                <div>
+                                                    <label class="form-label small fw-bold text-muted mb-1">Enlace / Link (Vacío = ocultar botón)</label>
+                                                    <input type="text" name="r7s_cta_btn1_url" class="form-control form-control-sm js-cta-url" maxlength="500" value="<?= e($cta_r7s['btn1_url']) ?>" placeholder="Ej. jornadas.php o https://...">
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <!-- Botón 2 (Contorno Oscuro) -->
+                                        <div class="col-lg-6">
+                                            <div class="p-3 bg-light rounded border border-top border-4 border-dark h-100">
+                                                <div class="fw-bold text-dark small text-uppercase mb-3">
+                                                    <i class="bi bi-2-circle-fill me-1"></i>Botón Secundario (Borde Oscuro)
+                                                </div>
+                                                <div class="row g-2 mb-2">
+                                                    <div class="col-sm-7">
+                                                        <label class="form-label small fw-bold text-muted mb-1">Texto del Botón</label>
+                                                        <input type="text" name="r7s_cta_btn2_texto" class="form-control form-control-sm fw-bold" maxlength="50" value="<?= e($cta_r7s['btn2_texto']) ?>" placeholder="Ej. Buscar Club">
+                                                    </div>
+                                                    <div class="col-sm-5">
+                                                        <label class="form-label small fw-bold text-muted mb-1">Ícono</label>
+                                                        <select name="r7s_cta_btn2_icono" class="form-select form-select-sm">
+                                                            <?php foreach ($iconos_cta as $clase => $etiqueta): ?>
+                                                                <option value="<?= e($clase) ?>" <?= ($cta_r7s['btn2_icono'] ?? 'none') === $clase ? 'selected' : '' ?>><?= e($etiqueta) ?></option>
+                                                            <?php endforeach; ?>
+                                                        </select>
+                                                    </div>
+                                                </div>
+                                                <div>
+                                                    <label class="form-label small fw-bold text-muted mb-1">Enlace / Link (Vacío = ocultar botón)</label>
+                                                    <input type="text" name="r7s_cta_btn2_url" class="form-control form-control-sm js-cta-url" maxlength="500" value="<?= e($cta_r7s['btn2_url']) ?>" placeholder="Ej. index.php#directorio-section o https://...">
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="form-text mt-3">
+                                        Acepta enlaces externos (<code>https://...</code>) o páginas internas del sitio (<code>jornadas.php</code>, <code>documentos.php</code>, <code>index.php#directorio-section</code>).
+                                    </div>
+                                </div>
+
                                 <div class="text-center mt-5 mb-3">
                                     <button type="submit" class="btn btn-primary px-5 py-3 shadow-lg fs-5" style="background-color: #116436; border-color: #116436; border-radius: 50px;">
                                         <i class="bi bi-save me-2"></i> Guardar Rugby 7s
@@ -860,7 +1283,10 @@ $iconos_competencias = [
                 <div class="modal-body">
                     <div class="alert alert-light border small text-muted mb-3">
                         <strong class="text-dark d-block mb-1"><i class="bi bi-info-circle me-1"></i>Columnas esperadas en la Hoja 1:</strong>
-                        <code>Temporada</code> | <code>Campeón</code> | <code>Subcampeón</code> | <code>MVP</code>
+                        <code>Temporada</code> | <code>Campeón (1er Lugar)</code> | <code>Subcampeón (2do Lugar)</code>
+                        <?php if ($mostrar_columna_mvp): ?>
+                            | <code>MVP</code>
+                        <?php endif; ?>
                     </div>
 
                     <div class="mb-3">
@@ -907,6 +1333,8 @@ $iconos_competencias = [
 </div>
 
 <script>
+    const MOSTRAR_COLUMNA_MVP = <?= $mostrar_columna_mvp ? 'true' : 'false' ?>;
+
     const opcionesIconosHtml = `
         <option value="bi-trophy-fill">Trofeo / Torneo</option>
         <option value="bi-lightning-charge-fill">Rayo / Velocidad</option>
@@ -940,14 +1368,23 @@ $iconos_competencias = [
         iniciarEditor('.editor-dinamico');
     });
 
+    // OWASP DOM-Safe: crea filas asignando propiedades .value sin inyectar HTML crudo
     function crearFilaHistoricoDOM(prefijo, datos = {}) {
         const tr = document.createElement('tr');
         tr.className = `historico-${prefijo}-row`;
+
+        const celdaSub = MOSTRAR_COLUMNA_MVP
+            ? `<td><input type="text" name="${prefijo}_hist_subcampeon[]" class="form-control form-control-sm inp-sub" placeholder="Subcampeón" required></td>
+               <td><input type="text" name="${prefijo}_hist_mvp[]" class="form-control form-control-sm inp-mvp" placeholder="Nombre MVP (opcional)"></td>`
+            : `<td>
+                   <input type="text" name="${prefijo}_hist_subcampeon[]" class="form-control form-control-sm inp-sub" placeholder="Subcampeón" required>
+                   <input type="hidden" name="${prefijo}_hist_mvp[]" class="inp-mvp">
+               </td>`;
+
         tr.innerHTML = `
             <td><input type="text" name="${prefijo}_hist_temporada[]" class="form-control form-control-sm fw-bold inp-temp" placeholder="Ej. 2025 - 2026" required></td>
             <td><input type="text" name="${prefijo}_hist_campeon[]" class="form-control form-control-sm inp-camp" placeholder="Equipo Campeón" required></td>
-            <td><input type="text" name="${prefijo}_hist_subcampeon[]" class="form-control form-control-sm inp-sub" placeholder="Subcampeón" required></td>
-            <td><input type="text" name="${prefijo}_hist_mvp[]" class="form-control form-control-sm inp-mvp" placeholder="Nombre MVP" required></td>
+            ${celdaSub}
             <td class="text-center">
                 <button type="button" class="btn btn-sm btn-outline-danger" onclick="this.closest('tr').remove()" title="Eliminar fila"><i class="bi bi-trash"></i></button>
             </td>
@@ -967,18 +1404,32 @@ $iconos_competencias = [
         document.getElementById('historico-xvsf-container').appendChild(crearFilaHistoricoDOM('xvsf', datos));
     }
 
-    function descargarPlantillaExcel(rama) {
-        const colMvp = (rama === 'femenil') ? 'Jugadora Destacada (MVP)' : 'Jugador Destacado (MVP)';
-        const ejCamp = (rama === 'femenil') ? 'Pumas UNAM' : 'Black Thunder RC';
-        const ejSub  = (rama === 'femenil') ? 'Black Thunder RC' : 'Wallabies RC';
-        const ejMvp  = (rama === 'femenil') ? 'Isabela González' : 'Mauricio Ríos';
+    function agregarHistoricoGameOn(datos = {}) {
+        document.getElementById('historico-go-container').appendChild(crearFilaHistoricoDOM('go', datos));
+    }
 
-        const contenidoCsv = `\uFEFFTemporada,Campeón (1er Lugar),Subcampeón (2do Lugar),${colMvp}\r\n2024 - 2025,${ejCamp},${ejSub},${ejMvp}\r\n`;
+    function agregarHistoricoR7s(datos = {}) {
+        document.getElementById('historico-r7s-container').appendChild(crearFilaHistoricoDOM('r7s', datos));
+    }
+
+    function descargarPlantillaExcel(tipo) {
+        const ejemplos = {
+            femenil: { camp: 'Pumas UNAM',        sub: 'Black Thunder RC', mvp: 'Isabela González', archivo: 'plantilla_historico_xvs_femenil.csv', colMvp: 'Jugadora Destacada (MVP)' },
+            varonil: { camp: 'Black Thunder RC',  sub: 'Wallabies RC',     mvp: 'Mauricio Ríos',    archivo: 'plantilla_historico_xvs_varonil.csv', colMvp: 'Jugador Destacado (MVP)' },
+            gameon:  { camp: 'Coyotes Coyoacán',  sub: 'Quetzales RC',     mvp: '',                 archivo: 'plantilla_historico_game_on.csv',     colMvp: 'Jugador Destacado (MVP)' },
+            rugby7s: { camp: 'Black Thunder RC',  sub: 'Lobos Occidente',  mvp: '',                 archivo: 'plantilla_historico_rugby_7s.csv',    colMvp: 'Jugador Destacado (MVP)' }
+        };
+        const cfg = ejemplos[tipo] || ejemplos.varonil;
+
+        const contenidoCsv = MOSTRAR_COLUMNA_MVP
+            ? `\uFEFFTemporada,Campeón (1er Lugar),Subcampeón (2do Lugar),${cfg.colMvp}\r\n2024 - 2025,${cfg.camp},${cfg.sub},${cfg.mvp}\r\n`
+            : `\uFEFFTemporada,Campeón (1er Lugar),Subcampeón (2do Lugar)\r\n2024 - 2025,${cfg.camp},${cfg.sub}\r\n`;
+
         const blob = new Blob([contenidoCsv], { type: 'text/csv;charset=utf-8;' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `plantilla_historico_xvs_${rama}.csv`;
+        a.download = cfg.archivo;
         document.body.appendChild(a);
         a.click();
         a.remove();
@@ -1052,14 +1503,22 @@ $iconos_competencias = [
                 return;
             }
 
+            const mapaPrefijos = {
+                xvs_varonil: 'xvsv',
+                xvs_femenil: 'xvsf',
+                gameon:      'go',
+                rugby7s:     'r7s'
+            };
             const seccion = document.getElementById('inputSeccionExcel').value;
-            const prefijo = (seccion === 'xvs_femenil') ? 'xvsf' : 'xvsv';
+            const prefijo = mapaPrefijos[seccion] || 'xvsv';
             const tbody = document.getElementById(`historico-${prefijo}-container`);
 
-            tbody.replaceChildren();
-            data.registros.forEach(reg => {
-                tbody.appendChild(crearFilaHistoricoDOM(prefijo, reg));
-            });
+            if (tbody) {
+                tbody.replaceChildren();
+                data.registros.forEach(reg => {
+                    tbody.appendChild(crearFilaHistoricoDOM(prefijo, reg));
+                });
+            }
 
             const modalEl = document.getElementById('modalImportarExcel');
             if (window.bootstrap && bootstrap.Modal) {
@@ -1211,10 +1670,20 @@ $iconos_competencias = [
         `;
         container.insertAdjacentHTML('beforeend', clubHtml);
     }
-    // Normaliza "www.dominio.com" a "https://www.dominio.com" antes de checkValidity()
+
     document.addEventListener('focusout', function (e) {
         const inp = e.target;
         if (inp && inp.tagName === 'INPUT' && inp.type === 'url') {
+            const val = inp.value.trim();
+            if (/^www\.[a-z0-9\-]+\.[a-z]{2,}/i.test(val)) {
+                inp.value = 'https://' + val;
+            }
+        }
+    });
+
+    document.addEventListener('focusout', function (e) {
+        const inp = e.target;
+        if (inp && inp.tagName === 'INPUT' && (inp.type === 'url' || inp.classList.contains('js-cta-url'))) {
             const val = inp.value.trim();
             if (/^www\.[a-z0-9\-]+\.[a-z]{2,}/i.test(val)) {
                 inp.value = 'https://' + val;

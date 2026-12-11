@@ -1,8 +1,5 @@
 <?php
 // admin/procesar_excel_historico.php
-declare(strict_types=1);
-
-// Evitar que Warnings o Notices de entornos locales contaminen la salida JSON
 ini_set('display_errors', '0');
 ob_start();
 
@@ -11,9 +8,6 @@ exigir_sesion_admin();
 require_once __DIR__ . '/config/db.php';
 global $db;
 
-/**
- * Garantiza una respuesta JSON pura limpiando cualquier buffer previo.
- */
 function responder_json(int $codigo_http, array $payload): never {
     while (ob_get_level() > 0) {
         ob_end_clean();
@@ -33,30 +27,158 @@ if (!validar_csrf()) {
     responder_json(403, ['ok' => false, 'message' => 'Token de seguridad inválido. Recarga la página e intenta nuevamente.']);
 }
 
-$config_destinos = [
+/*$config_destinos = [
     'xvs_varonil' => [
-        'key'    => 'xvsv_historico',
-        'campos' => ['temporada', 'campeon', 'subcampeon', 'mvp'],
-        'regex'  => '/temporada|campe[oó]n|subcampe[oó]n|mvp|destacad/u',
-        'error'  => 'Verifica las columnas: Temporada, Campeón, Subcampeón y MVP.'
+        'key'                => 'xvsv_historico',
+        'campos'             => ['temporada', 'campeon', 'subcampeon', 'mvp'],
+        'regex'              => '/temporada|campe[oó]n|subcampe[oó]n|mvp|destacad/iu',
+        'ignorar_col_indice' => true,
+        'requiere_col1'      => false,
+        'error'              => 'Verifica las columnas: Temporada, Campeón, Subcampeón y MVP.'
     ],
     'xvs_femenil' => [
-        'key'    => 'xvsf_historico',
-        'campos' => ['temporada', 'campeon', 'subcampeon', 'mvp'],
-        'regex'  => '/temporada|campe[oó]n|subcampe[oó]n|mvp|destacad/u',
-        'error'  => 'Verifica las columnas: Temporada, Campeón, Subcampeón y MVP.'
+        'key'                => 'xvsf_historico',
+        'campos'             => ['temporada', 'campeon', 'subcampeon', 'mvp'],
+        'regex'              => '/temporada|campe[oó]n|subcampe[oó]n|mvp|destacad/iu',
+        'ignorar_col_indice' => true,
+        'requiere_col1'      => false,
+        'error'              => 'Verifica las columnas: Temporada, Campeón, Subcampeón y MVP.'
     ],
     'spt_femenil' => [
-        'key'    => 'sptf_participaciones',
-        'campos' => ['fecha', 'torneo', 'sede', 'resultado'],
-        'regex'  => '/a[ñn]o|fecha|torneo|competencia|evento|sede|pa[ií]s|resultado|posici[oó]n/u',
-        'error'  => 'Verifica las columnas: Año/Fecha, Torneo, Sede y Resultado.'
+        'key'                => 'sptf_participaciones',
+        'campos'             => ['fecha', 'torneo', 'sede', 'resultado'],
+        'regex'              => '/a[ñn]o|fecha|torneo|competencia|evento|sede|pa[ií]s|resultado|posici[oó]n/iu',
+        'ignorar_col_indice' => true,
+        'requiere_col1'      => false,
+        'error'              => 'Verifica las columnas: Año/Fecha, Torneo, Sede y Resultado.'
     ],
     'spt_varonil' => [
-        'key'    => 'sptv_participaciones',
-        'campos' => ['fecha', 'torneo', 'sede', 'resultado'],
-        'regex'  => '/a[ñn]o|fecha|torneo|competencia|evento|sede|pa[ií]s|resultado|posici[oó]n/u',
-        'error'  => 'Verifica las columnas: Año/Fecha, Torneo, Sede y Resultado.'
+        'key'                => 'sptv_participaciones',
+        'campos'             => ['fecha', 'torneo', 'sede', 'resultado'],
+        'regex'              => '/a[ñn]o|fecha|torneo|competencia|evento|sede|pa[ií]s|resultado|posici[oó]n/iu',
+        'ignorar_col_indice' => true,
+        'requiere_col1'      => false,
+        'error'              => 'Verifica las columnas: Año/Fecha, Torneo, Sede y Resultado.'
+    ],
+    // Nuevos destinos: Nuestras Serpientes XV y 7s (Femenil y Varonil)
+    'sptf_xv' => [
+        'key'                => 'sptf_serpientes_xv',
+        'campos'             => ['numero', 'nombre', 'ciudad', 'club'],
+        'regex'              => '/n[uú]mero|nombre|ciudad|estado|club|equipo/iu',
+        'ignorar_col_indice' => false,
+        'requiere_col1'      => true,
+        'error'              => 'Verifica las columnas: Número, Nombre Completo, Ciudad y Club.'
+    ],
+    'sptf_7s' => [
+        'key'                => 'sptf_serpientes_7s',
+        'campos'             => ['numero', 'nombre', 'ciudad', 'club'],
+        'regex'              => '/n[uú]mero|nombre|ciudad|estado|club|equipo/iu',
+        'ignorar_col_indice' => false,
+        'requiere_col1'      => true,
+        'error'              => 'Verifica las columnas: Número, Nombre Completo, Ciudad y Club.'
+    ],
+    'sptv_xv' => [
+        'key'                => 'sptv_serpientes_xv',
+        'campos'             => ['numero', 'nombre', 'ciudad', 'club'],
+        'regex'              => '/n[uú]mero|nombre|ciudad|estado|club|equipo/iu',
+        'ignorar_col_indice' => false,
+        'requiere_col1'      => true,
+        'error'              => 'Verifica las columnas: Número, Nombre Completo, Ciudad y Club.'
+    ],
+    'sptv_7s' => [
+        'key'                => 'sptv_serpientes_7s',
+        'campos'             => ['numero', 'nombre', 'ciudad', 'club'],
+        'regex'              => '/n[uú]mero|nombre|ciudad|estado|club|equipo/iu',
+        'ignorar_col_indice' => false,
+        'requiere_col1'      => true,
+        'error'              => 'Verifica las columnas: Número, Nombre Completo, Ciudad y Club.'
+    ]
+];*/
+
+$config_destinos = [
+    'xvs_varonil' => [
+        'key'                => 'xvsv_historico',
+        'campos'             => ['temporada', 'campeon', 'subcampeon', 'mvp'],
+        'regex'              => '/temporada|campe[oó]n|subcampe[oó]n|mvp|destacad/iu',
+        'ignorar_col_indice' => true,
+        'requiere_col1'      => false,
+        'col3_opcional'      => true,
+        'error'              => 'Verifica las columnas: Temporada, Campeón (1er Lugar) y Subcampeón (2do Lugar).'
+    ],
+    'xvs_femenil' => [
+        'key'                => 'xvsf_historico',
+        'campos'             => ['temporada', 'campeon', 'subcampeon', 'mvp'],
+        'regex'              => '/temporada|campe[oó]n|subcampe[oó]n|mvp|destacad/iu',
+        'ignorar_col_indice' => true,
+        'requiere_col1'      => false,
+        'col3_opcional'      => true,
+        'error'              => 'Verifica las columnas: Temporada, Campeón (1er Lugar) y Subcampeón (2do Lugar).'
+    ],
+    'gameon' => [
+        'key'                => 'go_historico',
+        'campos'             => ['temporada', 'campeon', 'subcampeon', 'mvp'],
+        'regex'              => '/temporada|campe[oó]n|subcampe[oó]n|mvp|destacad/iu',
+        'ignorar_col_indice' => true,
+        'requiere_col1'      => false,
+        'col3_opcional'      => true,
+        'error'              => 'Verifica las columnas: Temporada, Campeón (1er Lugar) y Subcampeón (2do Lugar).'
+    ],
+    'rugby7s' => [
+        'key'                => 'r7s_historico',
+        'campos'             => ['temporada', 'campeon', 'subcampeon', 'mvp'],
+        'regex'              => '/temporada|campe[oó]n|subcampe[oó]n|mvp|destacad/iu',
+        'ignorar_col_indice' => true,
+        'requiere_col1'      => false,
+        'col3_opcional'      => true,
+        'error'              => 'Verifica las columnas: Temporada, Campeón (1er Lugar) y Subcampeón (2do Lugar).'
+    ],
+    'spt_femenil' => [
+        'key'                => 'sptf_participaciones',
+        'campos'             => ['fecha', 'torneo', 'sede', 'resultado'],
+        'regex'              => '/a[ñn]o|fecha|torneo|competencia|evento|sede|pa[ií]s|resultado|posici[oó]n/iu',
+        'ignorar_col_indice' => true,
+        'requiere_col1'      => false,
+        'error'              => 'Verifica las columnas: Año/Fecha, Torneo, Sede y Resultado.'
+    ],
+    'spt_varonil' => [
+        'key'                => 'sptv_participaciones',
+        'campos'             => ['fecha', 'torneo', 'sede', 'resultado'],
+        'regex'              => '/a[ñn]o|fecha|torneo|competencia|evento|sede|pa[ií]s|resultado|posici[oó]n/iu',
+        'ignorar_col_indice' => true,
+        'requiere_col1'      => false,
+        'error'              => 'Verifica las columnas: Año/Fecha, Torneo, Sede y Resultado.'
+    ],
+    'sptf_xv' => [
+        'key'                => 'sptf_serpientes_xv',
+        'campos'             => ['numero', 'nombre', 'ciudad', 'club'],
+        'regex'              => '/n[uú]mero|nombre|ciudad|estado|club|equipo/iu',
+        'ignorar_col_indice' => false,
+        'requiere_col1'      => true,
+        'error'              => 'Verifica las columnas: Número, Nombre Completo, Ciudad y Club.'
+    ],
+    'sptf_7s' => [
+        'key'                => 'sptf_serpientes_7s',
+        'campos'             => ['numero', 'nombre', 'ciudad', 'club'],
+        'regex'              => '/n[uú]mero|nombre|ciudad|estado|club|equipo/iu',
+        'ignorar_col_indice' => false,
+        'requiere_col1'      => true,
+        'error'              => 'Verifica las columnas: Número, Nombre Completo, Ciudad y Club.'
+    ],
+    'sptv_xv' => [
+        'key'                => 'sptv_serpientes_xv',
+        'campos'             => ['numero', 'nombre', 'ciudad', 'club'],
+        'regex'              => '/n[uú]mero|nombre|ciudad|estado|club|equipo/iu',
+        'ignorar_col_indice' => false,
+        'requiere_col1'      => true,
+        'error'              => 'Verifica las columnas: Número, Nombre Completo, Ciudad y Club.'
+    ],
+    'sptv_7s' => [
+        'key'                => 'sptv_serpientes_7s',
+        'campos'             => ['numero', 'nombre', 'ciudad', 'club'],
+        'regex'              => '/n[uú]mero|nombre|ciudad|estado|club|equipo/iu',
+        'ignorar_col_indice' => false,
+        'requiere_col1'      => true,
+        'error'              => 'Verifica las columnas: Número, Nombre Completo, Ciudad y Club.'
     ]
 ];
 
@@ -90,14 +212,12 @@ if (!in_array($ext, ['xlsx', 'csv'], true)) {
     responder_json(422, ['ok' => false, 'message' => 'Formato no soportado. Usa únicamente Excel (.xlsx) o CSV (.csv).']);
 }
 
-/**
- * Sanitiza cada celda contra XSS y Formula/CSV Injection (OWASP).
- */
 function limpiar_celda_historico(string $val, int $maxLen = 140): string {
     $limpio = strip_tags(trim($val));
     $limpio = preg_replace('/[\x00-\x1F\x7F]+/u', ' ', $limpio) ?? '';
     $limpio = preg_replace('/\s+/u', ' ', trim($limpio)) ?? '';
 
+    // OWASP: Neutralizar ejecución de fórmulas (CSV/Excel Injection)
     if ($limpio !== '' && preg_match('/^[=+@]/', $limpio)) {
         $limpio = ltrim($limpio, "=+@\t\r ");
     } elseif (preg_match('/^-[A-Za-z=(@]/', $limpio)) {
@@ -107,9 +227,6 @@ function limpiar_celda_historico(string $val, int $maxLen = 140): string {
     return mb_substr($limpio, 0, $maxLen, 'UTF-8');
 }
 
-/**
- * Convierte referencia de celda Excel ("A1", "C5") a índice numérico base 0.
- */
 function col_excel_a_indice(string $ref): int {
     $letras = preg_replace('/[^A-Z]/', '', strtoupper($ref)) ?? '';
     if ($letras === '') {
@@ -122,17 +239,14 @@ function col_excel_a_indice(string $ref): int {
     return $indice - 1;
 }
 
-/**
- * Extrae entradas XML de un contenedor .xlsx usando ZipArchive o descompresión nativa pura en PHP 8+.
- */
 function extraer_xml_xlsx(string $rutaTmp, array $objetivos): array {
-    $maxUncomp = 5 * 1024 * 1024; // Límite OWASP contra Zip Bombs (5 MB)
+    $maxUncomp = 8 * 1024 * 1024; // Límite OWASP contra Zip Bombs (8 MB descomprimidos)
     $resultado = [];
 
     if (class_exists('ZipArchive')) {
         $zip = new ZipArchive();
         if ($zip->open($rutaTmp) === true) {
-            if ($zip->numFiles > 200) {
+            if ($zip->numFiles > 250) {
                 $zip->close();
                 throw new RuntimeException('Estructura de archivo Excel rechazada por límite de seguridad.');
             }
@@ -156,7 +270,6 @@ function extraer_xml_xlsx(string $rutaTmp, array $objetivos): array {
         }
     }
 
-    // Lector binario ZIP nativo (funciona en Windows/MAMP/XAMPP aunque extension=zip esté desactivada)
     $bin = (string)file_get_contents($rutaTmp);
     $eocdPos = strrpos($bin, "PK\x05\x06");
     if ($eocdPos === false) {
@@ -164,7 +277,7 @@ function extraer_xml_xlsx(string $rutaTmp, array $objetivos): array {
     }
 
     $eocd = unpack('vdisk/vstart/ventries_disk/ventries/Vcd_size/Vcd_offset', substr($bin, $eocdPos + 4, 16));
-    if (!is_array($eocd) || ($eocd['entries'] ?? 0) > 200) {
+    if (!is_array($eocd) || ($eocd['entries'] ?? 0) > 250) {
         throw new RuntimeException('Archivo Excel inválido o demasiado extenso.');
     }
 
@@ -177,7 +290,6 @@ function extraer_xml_xlsx(string $rutaTmp, array $objetivos): array {
             break;
         }
 
-        // En PHP unpack(), las llaves del arreglo omiten la letra inicial del tipo (v / V)
         $hdr = unpack(
             'vvm/vve/vflags/vmethod/vmt/vmd/Vcrc/Vcomp/Vuncomp/vnlen/velen/vclen/vds/via/Vea/Vloff',
             substr($bin, $pos + 4, 42)
@@ -228,9 +340,6 @@ function extraer_xml_xlsx(string $rutaTmp, array $objetivos): array {
     return $resultado;
 }
 
-/**
- * Parsea XML bloqueando entidades externas XXE (OWASP A05).
- */
 function cargar_xml_seguro(string $xmlRaw): SimpleXMLElement {
     if (preg_match('/<!(?:DOCTYPE|ENTITY)\b/i', $xmlRaw)) {
         throw new RuntimeException('Archivo XML rechazado por políticas de seguridad (XXE).');
@@ -239,7 +348,6 @@ function cargar_xml_seguro(string $xmlRaw): SimpleXMLElement {
         throw new RuntimeException('La extensión SimpleXML no está habilitada en PHP.');
     }
 
-    // Remover únicamente el namespace raíz por defecto para acceso limpio a nodos hijos
     $xmlLimpio = preg_replace('/\sxmlns\s*=\s*"[^"]*"/', '', $xmlRaw, 1) ?? $xmlRaw;
     $prev = libxml_use_internal_errors(true);
     $xml = simplexml_load_string($xmlLimpio, 'SimpleXMLElement', LIBXML_NONET | LIBXML_NOCDATA);
@@ -254,11 +362,12 @@ function cargar_xml_seguro(string $xmlRaw): SimpleXMLElement {
 
 try {
     $filas_crudas = [];
+    $maxFilasPermitidas = 2500;
 
     if ($ext === 'xlsx') {
         $firma_zip = (string)file_get_contents($tmp, false, null, 0, 4);
         if ($firma_zip !== "PK\x03\x04") {
-            throw new RuntimeException('El archivo subido no es un Libro de Excel (.xlsx) válido (si es .xls antiguo, guárdalo como .xlsx o .csv).');
+            throw new RuntimeException('El archivo subido no es un Libro de Excel (.xlsx) válido.');
         }
 
         $archivos_objetivo = [
@@ -269,7 +378,6 @@ try {
         ];
         $xmls = extraer_xml_xlsx($tmp, $archivos_objetivo);
 
-        // Si la primera hoja tiene otro nombre interno en workbook.xml.rels, localizarla dinámicamente
         $rutaHoja = 'xl/worksheets/sheet1.xml';
         if (!isset($xmls[$rutaHoja]) && isset($xmls['xl/_rels/workbook.xml.rels'])) {
             $rels = cargar_xml_seguro($xmls['xl/_rels/workbook.xml.rels']);
@@ -353,13 +461,12 @@ try {
                     }
                     $filas_crudas[] = $filaNormalizada;
                 }
-                if (count($filas_crudas) > 300) {
+                if (count($filas_crudas) > $maxFilasPermitidas) {
                     break;
                 }
             }
         }
     } else {
-        // Lectura segura de CSV (UTF-8 con/sin BOM o Windows-1252 de Excel en español)
         $contenido = (string)file_get_contents($tmp);
         if (str_contains(substr($contenido, 0, 512), "\x00")) {
             throw new RuntimeException('El archivo CSV contiene datos binarios no válidos.');
@@ -379,7 +486,7 @@ try {
                 continue;
             }
             $filas_crudas[] = str_getcsv($linea, $delimitador);
-            if (count($filas_crudas) > 300) {
+            if (count($filas_crudas) > $maxFilasPermitidas) {
                 break;
             }
         }
@@ -396,10 +503,10 @@ try {
 
     if (preg_match($destino['regex'], $textoPrimera)) {
         $inicioFila = 1;
-        if (preg_match('/^(#|no\.?|n[uú]m.*|pos.*)$/u', $primera[0] ?? '')) {
+        if (!empty($destino['ignorar_col_indice']) && preg_match('/^(#|no\.?|n[uú]m.*|pos.*)$/u', $primera[0] ?? '')) {
             $offsetCol = 1;
         }
-    } elseif (isset($primera[0], $primera[1]) && preg_match('/^\d{1,3}$/', $primera[0]) && preg_match('/\d{4}/', $primera[1])) {
+    } elseif (!empty($destino['ignorar_col_indice']) && isset($primera[0], $primera[1]) && preg_match('/^\d{1,3}$/', $primera[0]) && preg_match('/\d{4}/', $primera[1])) {
         $offsetCol = 1;
     }
 
@@ -413,7 +520,17 @@ try {
         $c2 = limpiar_celda_historico((string)($f[$offsetCol + 2] ?? ''), 120);
         $c3 = limpiar_celda_historico((string)($f[$offsetCol + 3] ?? ''), 120);
 
-        if ($c0 === '' && $c1 === '') {
+        // Si Excel formateó un entero como "1.0", normalizar a "1"
+        if ($k0 === 'numero' && preg_match('/^(\d+)\.0+$/', $c0, $numMatch)) {
+            $c0 = $numMatch[1];
+        }
+
+        if (!empty($destino['requiere_col1'])) {
+            // Evita importar filas vacías pre-numeradas en plantillas de jugadores
+            if ($c1 === '') {
+                continue;
+            }
+        } elseif ($c0 === '' && $c1 === '') {
             continue;
         }
 
@@ -421,7 +538,7 @@ try {
             $k0 => $c0 !== '' ? $c0 : '-',
             $k1 => $c1 !== '' ? $c1 : '-',
             $k2 => $c2 !== '' ? $c2 : '-',
-            $k3 => $c3 !== '' ? $c3 : '-'
+            $k3 => !empty($destino['col3_opcional']) ? $c3 : ($c3 !== '' ? $c3 : '-')
         ];
     }
 

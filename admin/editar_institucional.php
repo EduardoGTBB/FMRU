@@ -1,11 +1,36 @@
 <?php
 // admin/editar_institucional.php
-declare(strict_types=1);
-
 require_once __DIR__ . '/config/seguridad.php';
 exigir_sesion_admin();
 require_once __DIR__ . '/config/db.php';
 global $db;
+
+if (!function_exists('validar_enlace_institucional_opcional')) {
+    function validar_enlace_institucional_opcional(string $url_raw, string $referencia = 'el botón'): string {
+        $url = preg_replace('/[\x00-\x1F\x7F]+/', '', trim($url_raw)) ?? '';
+        if ($url === '' || $url === '#') {
+            return '';
+        }
+
+        if (preg_match('/^www\.[a-z0-9\-]+\.[a-z]{2,}/i', $url) === 1) {
+            $url = 'https://' . $url;
+        }
+
+        // Permitir rutas internas del portal (ej. historia-presidencia.php, documentos.php o index.php#directorio-section)
+        $esquema = strtolower((string)parse_url($url, PHP_URL_SCHEME));
+        if (
+            $esquema === '' &&
+            !str_starts_with($url, '//') &&
+            !str_contains($url, '..') &&
+            !str_contains($url, ':') &&
+            preg_match('/^[a-zA-Z0-9_\-\/\.\?=&]+(#[a-zA-Z0-9_\-]+)?$/', $url) === 1
+        ) {
+            return mb_substr($url, 0, 500, 'UTF-8');
+        }
+
+        return validar_url_externa_opcional($url, $referencia);
+    }
+}
 
 $custom_title = 'Gestión Institucional (Federación)';
 
@@ -90,15 +115,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         // 1. PESTAÑA: QUIÉNES SOMOS (MISIÓN Y VISIÓN)
         if ($tab_activa === 'quienes_somos') {
-            $qs_intro = html_entity_decode(recibir_post('quienes_somos_intro'), ENT_QUOTES | ENT_HTML5, 'UTF-8');
-            $m_texto  = html_entity_decode(recibir_post('mision_texto'), ENT_QUOTES | ENT_HTML5, 'UTF-8');
-            $v_texto  = html_entity_decode(recibir_post('vision_texto'), ENT_QUOTES | ENT_HTML5, 'UTF-8');
-
-            $db->updateSetting('quienes_somos_intro', $qs_intro);
+            $db->updateSetting('quienes_somos_intro', recibir_post('quienes_somos_intro', true));
             $db->updateSetting('mision_titulo', recibir_post('mision_titulo'));
-            $db->updateSetting('mision_texto', $m_texto);
+            $db->updateSetting('mision_texto', recibir_post('mision_texto', true));
             $db->updateSetting('vision_titulo', recibir_post('vision_titulo'));
-            $db->updateSetting('vision_texto', $v_texto);
+            $db->updateSetting('vision_texto', recibir_post('vision_texto', true));
+
+            $btn_texto = mb_substr(recibir_post('quienes_somos_btn_texto'), 0, 60, 'UTF-8');
+            $btn_url   = validar_enlace_institucional_opcional((string)($_POST['quienes_somos_btn_url'] ?? ''), 'Quiénes Somos');
+
+            $db->updateSetting('quienes_somos_btn_texto', $btn_texto !== '' ? $btn_texto : 'Conoce la FMRU');
+            $db->updateSetting('quienes_somos_btn_url', $btn_url);
         }
 
         // 2. PESTAÑA: NUESTRA HISTORIA
@@ -324,6 +351,37 @@ $dir_miembros_default = '<p>Se consideran Miembros a todos los Asociados de la F
                                     </label>
                                     <textarea name="quienes_somos_intro" class="form-control editor-texto" rows="5" required><?= e($settings['quienes_somos_intro'] ?? '') ?></textarea>
                                 </div>
+
+                                <div class="pt-3 border-top">
+                                        <label class="form-label fw-bold text-dark mb-2">
+                                            <i class="bi bi-link-45deg me-1 text-success"></i> Botón de Acción (Enlace Principal)
+                                        </label>
+                                        <div class="row g-3">
+                                            <div class="col-md-5">
+                                                <label class="form-label small fw-bold text-muted mb-1" for="qsBtnTexto">Texto del Botón</label>
+                                                <input type="text"
+                                                       id="qsBtnTexto"
+                                                       name="quienes_somos_btn_texto"
+                                                       class="form-control"
+                                                       maxlength="60"
+                                                       value="<?= e($settings['quienes_somos_btn_texto'] ?? 'Conoce la FMRU') ?>"
+                                                       placeholder="Ej. Conoce la FMRU">
+                                            </div>
+                                            <div class="col-md-7">
+                                                <label class="form-label small fw-bold text-muted mb-1" for="qsBtnUrl">Enlace de Destino (URL interna o externa)</label>
+                                                <input type="text"
+                                                       id="qsBtnUrl"
+                                                       name="quienes_somos_btn_url"
+                                                       class="form-control"
+                                                       maxlength="500"
+                                                       value="<?= e($settings['quienes_somos_btn_url'] ?? 'historia-presidencia.php') ?>"
+                                                       placeholder="Ej. historia-presidencia.php o https://www.world.rugby/">
+                                                <div class="form-text">
+                                                    Acepta páginas internas (<code>historia-presidencia.php</code>, <code>mesa-directiva.php</code>) o enlaces externos (<code>https://...</code>). Si lo dejas vacío, el botón se ocultará.
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
 
                                 <h5 class="fw-bold text-dark mb-4 border-bottom pb-2">2. Pilares Institucionales</h5>
                                 <div class="row g-4 mb-4">
